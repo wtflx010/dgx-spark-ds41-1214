@@ -5,7 +5,7 @@ Input: the files `dsfront serve --dump-dir DIR` writes ({"request", "prompt", "i
 Runs in the canary-roce image, which has the SGLang the kit serves with:
 
     docker run --rm -v DIR:/dumps:ro -v $PWD/frontend:/work:ro \\
-        -v /data/models/DeepSeek-V4.1-Flash-UNCENSORED-FP8:/models:ro \\
+        -v /data/models/DeepSeek-V4.1-Flash-1214:/models:ro \\
         --entrypoint /opt/sglang/bin/python3 dsv41-4x-spark:canary-roce /work/tools/check_against_sglang.py
 
 This repeats SGLang's DSV4.1 path (serving_chat._convert_to_internal_request and the dsv41 branch of

@@ -17,7 +17,7 @@ import json, os, re, struct, subprocess, sys
 import pld_study as S
 
 USAGE = __doc__ if __doc__ else "pld_inputs.py turns|pass1|runs|escaped DIR ..."
-TOKJ = "/data/models/DeepSeek-V4.1-Flash-UNCENSORED-FP8/tokenizer.json"
+TOKJ = "/data/models/DeepSeek-V4.1-Flash-1214/tokenizer.json"
 ASSIST, THINK = 128804, 128821  # <｜Assistant｜>, <think>
 GEN = 2048                      # pass 1: at most this many tokens a turn (EOS ends it)
 

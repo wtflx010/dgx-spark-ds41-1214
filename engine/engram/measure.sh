@@ -2,7 +2,7 @@
 # Engram measurements on one box (docs/engram.md):
 #   measure.sh <rank> <shard-dir> <checkpoint-dir> [read-batch=1]
 # Binaries in ~/dsgb10/bin/engram, hash map and token streams in ~/dsgb10/engram. Run detached:
-#   setsid bash measure.sh 3 ~/dsv41-4x-ring/engram ~/DeepSeek-V4.1-Flash-UNCENSORED-FP8 8 \
+#   setsid bash measure.sh 3 ~/dsv41-4x-ring/engram ~/DeepSeek-V4.1-Flash-1214 8 \
 #     > ~/dsgb10/logs/engram-measure.log 2>&1 < /dev/null &
 r=$1
 S=$2

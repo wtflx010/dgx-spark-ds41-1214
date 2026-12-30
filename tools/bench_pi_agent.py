@@ -298,7 +298,7 @@ def build_turn1_messages(
     snippets: List[Tuple[str, str]],
 ) -> Tuple[str, List[Dict[str, str]]]:
     sc = AGENT_SCENARIOS[agent_idx % len(AGENT_SCENARIOS)]
-    cwd = "/src/dsgb10/ds41f-4xgx10-switchless"
+    cwd = "/src/dsgb10/dgx-spark-ds41-1214"
     ws_tag = "shared-pi-harness" if shared_system else f"pi-agent-{agent_idx:02d}-rep{rep_idx}"
     system_text = PI_SYSTEM_TEMPLATE.format(cwd=cwd, workspace_tag=ws_tag)
 

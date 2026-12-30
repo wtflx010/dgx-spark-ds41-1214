@@ -5,7 +5,7 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 SCRIPT=$1; SUB=$2; shift 2
-CKPT=${CKPT:-/data/models/DeepSeek-V4.1-Flash-UNCENSORED-FP8}
+CKPT=${CKPT:-/data/models/DeepSeek-V4.1-Flash-1214}
 OUT=$HOME/dsgb10-data/attntests
 mkdir -p "$OUT/$SUB"
 docker run --rm --gpus all --ipc=host --entrypoint bash \

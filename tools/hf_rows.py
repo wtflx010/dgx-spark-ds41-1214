@@ -2,7 +2,7 @@
 requests only: the 8-byte header length, the JSON header, then each row's bytes. Never fetches more
 than it asked for (every response must be a 206 of the requested length).
 
-  python3 tools/hf_rows.py --local /data/models/DeepSeek-V4.1-Flash-UNCENSORED-FP8 \
+  python3 tools/hf_rows.py --local /data/models/DeepSeek-V4.1-Flash-1214 \
       --tensor layers.1.engram.embed.weight --tensor layers.1.engram.embed.scale --rows 5,77,123456
 
 `--rows-file f.txt` reads more row ids from a text file (whitespace or comma separated).

@@ -281,7 +281,7 @@ checks it).
 
 ## The official checkpoint, converted from one box's copy
 
-The files above were cut from compatible FP8 checkpoint, `DeepSeek-V4.1-Flash-UNCENSORED-FP8` (`d61c59ea`),
+The files above were cut from compatible FP8 checkpoint, `DeepSeek-V4.1-Flash-1214` (`d61c59ea`),
 which every box holds and production serves. Published measurements use the official checkpoint,
 `deepseek-ai/DeepSeek-V4.1-Flash` at revision `fb2764a5`. All four of its rank files were cut on rank 0
 from rank 0's copy, and the three worker files were copied to their boxes. Production keeps the
@@ -401,7 +401,7 @@ with `{rank}` ([README § How to use](../README.md#how-to-use)).
 
 ### Repeating it with one copy of the checkpoint
 
-On the box with the checkpoint (here rank 0, with the workers at 10.0.0.4, .3 and .2), from the
+On the box with the checkpoint (here rank 0, with the workers' addresses from `fleet.conf`), from the
 repository's root. Each worker rank took 10–12 minutes from rank 0's USB4 drive.
 
 ```bash
@@ -412,7 +412,7 @@ OUT=/data/dsgb10/weights-official                  # room for one 77.7 GB file a
 mkdir -p $OUT
 for r in 0 1 2 3; do $B/dsw_convert --ckpt $CKPT --rank $r --plan; done    # headers only
 
-# each worker rank in turn: r=1 W=10.0.0.4, then r=2 W=10.0.0.3, then r=3 W=10.0.0.2
+# each worker rank in turn: r=1 W=<worker-1>, then r=2 W=<worker-2>, then r=3 W=<worker-3>
 $B/dsw_convert --ckpt $CKPT --rank $r --out $OUT/rank$r.dsw        # uses ~1.2 GB of the GPU
 $B/dsw_verify --ckpt $CKPT --file $OUT/rank$r.dsw --threads 4      # every byte, un-tiled
 python3 engine/weights/toc.py $OUT/rank$r.dsw > rank$r.toc
@@ -435,7 +435,7 @@ $B/dsw_load $OUT/rank0.dsw --verify-crc
 
 # one path on every box
 mkdir -p ~/dsgb10/weights-official && ln -sfn $OUT/rank0.dsw ~/dsgb10/weights-official/rank.dsw
-ssh 10.0.0.4 ln -sfn rank1.dsw dsgb10/weights-official/rank.dsw    # likewise rank2 on .3, rank3 on .2
+ssh <worker-1> ln -sfn rank1.dsw dsgb10/weights-official/rank.dsw    # likewise rank2, rank3 on their workers
 ```
 
 Where a worker holds a copy of the checkpoint, as ranks 2 and 3 do, it can convert and verify

@@ -63,10 +63,10 @@ how often rows come back differs a lot: bigrams repeat far more than 4-grams (hi
 
 | Rank | Box | Shards | SSD |
 |---|---|---|---|
-| 0 | rank 0 | `~/dsv41-engram-tp4/` | ESL01TBTLCZ, PCIe 4 x4 |
-| 1 | rank 1 (10.0.0.4) | `~/dsv41-4x-ring/engram/` | ESL01TBTLCZ, PCIe 4 x4 |
-| 2 | rank 2 (10.0.0.3) | `~/dsv41-4x-ring/engram/` | Samsung PM9C1a (MZALC4T0HBL1), PCIe 5 x4 |
-| 3 | rank 3 (10.0.0.2) | `~/dsv41-4x-ring/engram/` | Samsung PM9C1a (MZALC4T0HBL1), PCIe 5 x4 |
+| 0 | rank 0 | `~/dsgb10/engram/` | ESL01TBTLCZ, PCIe 4 x4 |
+| 1 | rank 1 | `~/dsgb10/engram/` | ESL01TBTLCZ, PCIe 4 x4 |
+| 2 | rank 2 | `~/dsgb10/engram/` | Samsung PM9C1a (MZALC4T0HBL1), PCIe 5 x4 |
+| 3 | rank 3 | `~/dsgb10/engram/` | Samsung PM9C1a (MZALC4T0HBL1), PCIe 5 x4 |
 
 `engram_rowcheck`: 3,003 rows of each shard (both layers, all four ranks) equal the checkpoint's
 weight and scale.

@@ -12,8 +12,7 @@ large all-reduces run at 9.3–9.6 GB/s.
 
 ## The ring
 
-The four boxes are two ASUS Ascent GX10 (ranks 0 and 1) and two NVIDIA DGX Spark (ranks 2 and 3), all GB10
-systems. Each box has one ConnectX-7 with two QSFP ports. Each port appears as two RDMA devices, one per PCI
+The four boxes are GB10 systems (DGX Spark or Ascent GX10 class). Each box has one ConnectX-7 with two QSFP ports. Each port appears as two RDMA devices, one per PCI
 domain (`rocep1s0f*` on domain 0000, `roceP2p1s0f*` on domain 0002), each a PCIe Gen5 x4 function
 with its own netdev and /24 subnet. Port f0 faces the next rank, f1 the previous one. RoCE v2 is
 GID index 3 on every device; netdev MTU 9000, RDMA active MTU 4096. The fleet file,
@@ -24,7 +23,7 @@ all it takes: the scripts install it beside the engine as `fleet.conf` (`--fleet
 run4.sh and service.sh pass `--rank`, so the hostnames matter only without it). Before the bootstrap,
 each rank checks that the GID at `GID_INDEX` of each of its four devices is the IPv4-mapped address
 the file gives that link, and stops otherwise, naming the device, the GID, the key and the file. The
-scripts reach ranks 1–3 by SSH at the file's `RANK<r>_SSH` (10.0.0.4, .3 and .2 here). Only
+scripts reach ranks 1–3 by SSH at the file's `RANK<r>_SSH` (example addresses in `fleet/homelab.conf`). Only
 `kSlowLink` stays compiled in (`engine/comm/ring_config.h`: L0, the 100G link): it routes the
 reduce-scatter's relays, and the sums are in rank order whatever the route ([Protocol](#protocol)).
 
