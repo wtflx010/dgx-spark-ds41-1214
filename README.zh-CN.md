@@ -2,9 +2,18 @@
 
 # dgx-spark-ds41-1214
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e.svg)](LICENSE)
+[![CUDA 13.5 · sm_121a](https://img.shields.io/badge/CUDA-13.5%20%C2%B7%20sm__121a-76B900.svg)](#2-硬件与拓扑)
+[![4× DGX Spark · GB10](https://img.shields.io/badge/4%C3%97%20DGX%20Spark-GB10-76B900.svg)](#2-硬件与拓扑)
+[![GitHub stars](https://img.shields.io/github/stars/wtflx010/dgx-spark-ds41-1214?style=flat&label=stars&color=f59e0b)](https://github.com/wtflx010/dgx-spark-ds41-1214/stargazers)
+
 **面向 4× NVIDIA DGX Spark（`GB10`，`sm_121a`）的零损、无交换机 200G 环网推理引擎与部署方案，完整支持 DeepSeek-V4.1-Flash-1214。**
 
+> ⭐ **如果这个项目对你有帮助，欢迎给仓库点个 [Star](https://github.com/wtflx010/dgx-spark-ds41-1214/stargazers) —— 让更多 DGX Spark 用户看到它。**
+
 这是一套可直接落地的完整方案：CUDA 13.5 C++20 的 TP=4 引擎（`dsgb10_rank`）、Rust HTTP/SSE 前端与会话路由器（`dsfront`）、无交换机 200G ConnectX-7 RDMA 环网（可选硬件 ASIC Hairpin）、NVMe 持久化 KV/会话存储、多模态（图像/视频）输入、P/D 共存调度，以及带监督重启、健康检查与看门狗恢复的运维脚本。
+
+![sparking 演示：4 台 DGX Spark 解码扩展、冷预填充与参考数据](assets/zh/demo.gif)
 
 ![解码吞吐](assets/zh/chart-decode-scaling.png)
 
@@ -257,3 +266,7 @@ python3 tools/api_smoke_test.py "http://127.0.0.1:8888" --key-file "$HOME/dsgb10
 ## 9. 许可与第三方声明
 
 本项目以 [MIT 许可](LICENSE) 发布。第三方组件及其许可见 [NOTICE](NOTICE)。本仓库不包含任何模型权重。
+
+---
+
+⭐ **觉得有用的话，欢迎给仓库点个 [Star](https://github.com/wtflx010/dgx-spark-ds41-1214/stargazers) —— 让更多 4× DGX Spark 用户看到它。**

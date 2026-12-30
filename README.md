@@ -2,9 +2,18 @@
 
 # dgx-spark-ds41-1214
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e.svg)](LICENSE)
+[![CUDA 13.5 · sm_121a](https://img.shields.io/badge/CUDA-13.5%20%C2%B7%20sm__121a-76B900.svg)](#2-hardware--topology)
+[![4× DGX Spark · GB10](https://img.shields.io/badge/4%C3%97%20DGX%20Spark-GB10-76B900.svg)](#2-hardware--topology)
+[![GitHub stars](https://img.shields.io/github/stars/wtflx010/dgx-spark-ds41-1214?style=flat&label=stars&color=f59e0b)](https://github.com/wtflx010/dgx-spark-ds41-1214/stargazers)
+
 **Zero-loss, switchless 4× NVIDIA DGX Spark (`GB10`, `sm_121a`) inference engine and deployment stack for DeepSeek-V4.1-Flash-1214.**
 
+> ⭐ **If this project saves you time, please [star the repo](https://github.com/wtflx010/dgx-spark-ds41-1214/stargazers) — stars help more DGX Spark users find it.**
+
 A complete, production-oriented solution: a CUDA 13.5 C++20 TP=4 engine (`dsgb10_rank`), a Rust HTTP/SSE frontend and session router (`dsfront`), a switchless 200G ConnectX-7 RDMA ring with optional hardware ASIC hairpin, an SSD-backed KV/session store, multimodal (image/video) support, live P/D scheduling, and operational scripts for supervised start/stop/restart, health checks and watchdog recovery.
+
+![sparking demo — 4× DGX Spark decode scaling, cold prefill and reference numbers](assets/demo.gif)
 
 ![decode throughput](assets/chart-decode-scaling.png)
 
@@ -257,3 +266,7 @@ python3 tools/api_smoke_test.py "http://127.0.0.1:8888" --key-file "$HOME/dsgb10
 ## 9. License & third-party notices
 
 This project is released under the [MIT License](LICENSE). Third-party components and their licenses are listed in [NOTICE](NOTICE). No model weights are included in this repository.
+
+---
+
+⭐ **Found this useful? [Star the repo](https://github.com/wtflx010/dgx-spark-ds41-1214/stargazers) — it helps more 4× DGX Spark users find it.**
