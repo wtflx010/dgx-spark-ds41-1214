@@ -1,4 +1,4 @@
-# dgx-spark-engine — Autonomous Agent Deployment Playbook (4× NVIDIA DGX Spark)
+# dgx-spark-ds41-1214 — Autonomous Agent Deployment Playbook (4× NVIDIA DGX Spark)
 
 > **Agent task** — Build and deploy the zero-loss TP=4 inference stack on four DGX Spark nodes. Start on rank 0. Read the guide in full before running commands. Use the actual hosts and paths from the operator or the existing fleet configuration. Ask for missing hosts instead of guessing. Reuse verified files and healthy services. Do not interrupt active workloads or overwrite an existing deployment without the operator's approval.
 >
@@ -47,8 +47,8 @@ Checklist:
 ## 2. Build from Source (Rank 0)
 
 ```bash
-git clone <this-repository> ~/dgx-spark-engine
-cd ~/dgx-spark-engine
+git clone <this-repository> ~/dgx-spark-ds41-1214
+cd ~/dgx-spark-ds41-1214
 
 # Engine (CUDA 13.5, FULL-LTO, TP=4)
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release \

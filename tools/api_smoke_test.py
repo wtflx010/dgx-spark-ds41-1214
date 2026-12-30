@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live API smoke test for dgx-spark-engine (dsfront).
+"""Live API smoke test for dgx-spark-ds41-1214 (dsfront).
 
 Usage:
   DSGB10_API_KEY="$(cat ~/dsgb10/api-key)" python3 tools/api_smoke_test.py http://127.0.0.1:8888

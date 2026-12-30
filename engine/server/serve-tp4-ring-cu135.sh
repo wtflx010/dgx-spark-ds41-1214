@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Production launcher for dgx-spark-engine on 4x DGX Spark (switchless 200G ConnectX-7 TP=4 ring)
+# Production launcher for dgx-spark-ds41-1214 on 4x DGX Spark (switchless 200G ConnectX-7 TP=4 ring)
 # sparking: Fastest Switchless 4x NVIDIA DGX Spark Inference Engine
 # 100% full-precision target model (zero extra weight quantization, zero lossy routing/pruning, ENABLE_OEA=0 by default).
 # Built with CUDA 13.5.1 + FULL LTO + Native W73 16U4_ALIGN16B MoE + Branchless PTX FP8H-P2144 & Lossless BF16X Gate +

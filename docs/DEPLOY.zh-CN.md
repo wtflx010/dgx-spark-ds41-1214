@@ -1,6 +1,6 @@
 # 中文部署手册（4× NVIDIA DGX Spark）
 
-本手册介绍如何在四台通过 200G ConnectX-7 直连环网（无交换机）互联的 DGX Spark（`GB10`，`sm_121a`，128 GiB 统一内存）上，从源码构建并部署 **dgx-spark-engine**（`DeepSeek-V4.1-Flash-1214`，TP=4，零损精度）。
+本手册介绍如何在四台通过 200G ConnectX-7 直连环网（无交换机）互联的 DGX Spark（`GB10`，`sm_121a`，128 GiB 统一内存）上，从源码构建并部署 **dgx-spark-ds41-1214**（`DeepSeek-V4.1-Flash-1214`，TP=4，零损精度）。
 
 英文版逐步 Agent 手册见 [DEPLOY_AGENT.md](../DEPLOY_AGENT.md)。
 
@@ -44,8 +44,8 @@ df -h ~ /
 ## 2. 构建（rank 0）
 
 ```bash
-git clone <本仓库地址> ~/dgx-spark-engine
-cd ~/dgx-spark-engine
+git clone <本仓库地址> ~/dgx-spark-ds41-1214
+cd ~/dgx-spark-ds41-1214
 
 # 1) 引擎（CUDA 13.5，FULL-LTO）
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release \

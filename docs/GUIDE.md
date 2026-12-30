@@ -1,6 +1,6 @@
 # User, Agent Integration, Benchmark & Developer Guide
 
-This guide covers the API surface of `dsfront`, Coding Agent configuration (**Claude Code**, **OpenAI Codex CLI**, **Cursor / OpenAI SDKs**), security controls, the test suite, and how to reproduce the benchmark numbers for **dgx-spark-engine** on **4× NVIDIA DGX Spark (`GB10`, `sm_121a`)**.
+This guide covers the API surface of `dsfront`, Coding Agent configuration (**Claude Code**, **OpenAI Codex CLI**, **Cursor / OpenAI SDKs**), security controls, the test suite, and how to reproduce the benchmark numbers for **dgx-spark-ds41-1214** on **4× NVIDIA DGX Spark (`GB10`, `sm_121a`)**.
 
 Architecture background: [ARCHITECTURE.md](ARCHITECTURE.md). Deployment: [DEPLOY_AGENT.md](../DEPLOY_AGENT.md) · [DEPLOY.zh-CN.md](DEPLOY.zh-CN.md).
 

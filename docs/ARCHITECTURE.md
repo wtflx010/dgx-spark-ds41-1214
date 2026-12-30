@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes how **dgx-spark-engine** is put together: the components, the request path, the TP=4 ring, memory management, P/D scheduling, the long-context session store, and the operational safety nets.
+This document describes how **dgx-spark-ds41-1214** is put together: the components, the request path, the TP=4 ring, memory management, P/D scheduling, the long-context session store, and the operational safety nets.
 
 Related deep dives: [ring.md](ring.md) (RDMA ring), [protocol.md](protocol.md) (frontend ↔ engine), [layout.md](layout.md) (weight file format), [engram.md](engram.md) (Engram row store), [ced.md](ced.md) (compressed-context prefill), [copy.md](copy.md) (CopySam drafts), [vision.md](vision.md) (vision pipeline), [HAIRPIN.md](HAIRPIN.md) (ConnectX-7 ASIC hairpin).
 

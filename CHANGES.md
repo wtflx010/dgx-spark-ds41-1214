@@ -2,7 +2,7 @@
 
 ## v1.0.0 (2026-12-30) — Complete Zero-Loss 4× DGX Spark Engine & Deployment Stack
 
-First consolidated release of **dgx-spark-engine**: a complete, production-oriented solution for running **DeepSeek-V4.1-Flash-1214** on 4× NVIDIA DGX Spark (`GB10`, `sm_121a`, 128 GiB unified memory) over a switchless 200G ConnectX-7 ring.
+First consolidated release of **dgx-spark-ds41-1214**: a complete, production-oriented solution for running **DeepSeek-V4.1-Flash-1214** on 4× NVIDIA DGX Spark (`GB10`, `sm_121a`, 128 GiB unified memory) over a switchless 200G ConnectX-7 ring.
 
 ### Precision and kernels
 - Strict zero-loss target execution by default: native `MXFP4` routed experts, `MXFP8` dense weights/activations, `BF16/FP32` core layers, native `FP8/FP4` KV cache (`ENABLE_OEA=0`, `CED_MIN_SKIP=0`, `RELAX=0`; `T=0` bit-exact).

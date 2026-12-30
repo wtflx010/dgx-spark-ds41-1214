@@ -1,6 +1,6 @@
 **简体中文** · [English](README.md)
 
-# dgx-spark-engine
+# dgx-spark-ds41-1214
 
 **面向 4× NVIDIA DGX Spark（`GB10`，`sm_121a`）的零损、无交换机 200G 环网推理引擎与部署方案，完整支持 DeepSeek-V4.1-Flash-1214。**
 

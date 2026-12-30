@@ -1,6 +1,6 @@
 **English** · [简体中文](README.zh-CN.md)
 
-# dgx-spark-engine
+# dgx-spark-ds41-1214
 
 **Zero-loss, switchless 4× NVIDIA DGX Spark (`GB10`, `sm_121a`) inference engine and deployment stack for DeepSeek-V4.1-Flash-1214.**
 
