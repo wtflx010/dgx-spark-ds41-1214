@@ -14,7 +14,7 @@ import sys
 
 GLOBS = [
     "~/DeepSeek-V4.1-Flash*/*.safetensors", "/data/models/DeepSeek-V4.1-Flash*/*.safetensors",
-    "~/dsv41-4x-ring/engram/*.bin", "/data/models/dsv41-engram/*.bin",
+    "~/dsgb10/engram/*.bin", "/data/models/dsgb10-engram/*.bin",
     "~/dsgb10/engram/*.bin", "~/dsgb10/engram-src/*.bin",
     "/data/dsgb10/engram/*.bin", "~/dsgb10/weights/*.dsw", "/data/dsgb10/weights/*.dsw",
     "~/dsgb10/ckpt-ablit/*", "~/dsgb10/spill/*",
