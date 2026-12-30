@@ -1,0 +1,271 @@
+{
+  "banner": {
+    "subtitle": "DeepSeek V4.1 Flash 1214  ·  4× DGX Spark  ·  Switchless 200G ring",
+    "stats": [
+      [
+        "1,441.7",
+        "Peak 16× decode · tok/s"
+      ],
+      [
+        "527.6",
+        "Python 16× · tok/s"
+      ],
+      [
+        "19,546",
+        "Peak cold prefill · tok/s"
+      ],
+      [
+        "17,842",
+        "Cold 960K · tok/s"
+      ]
+    ]
+  },
+  "decode_peak": {
+    "file": "chart-decode-peak.png",
+    "rows": [
+      [
+        "Counting",
+        1441.7,
+        "90.1 per stream  ·  16.0 active",
+        "gold"
+      ],
+      [
+        "JSON",
+        922.1,
+        "59.7 per stream  ·  15.4 active",
+        "cyan"
+      ],
+      [
+        "Python",
+        527.6,
+        "35.9 per stream  ·  14.7 active",
+        "emerald"
+      ],
+      [
+        "Prose",
+        384.1,
+        "25.5 per stream  ·  15.1 active",
+        "violet"
+      ]
+    ],
+    "title": "Aggregate decode throughput at 16 streams (tok/s)",
+    "sub": "v1.0.0  ·  256 tokens per stream  ·  Start context 0",
+    "note": "Average active streams = sum of stream decode times / batch decode time. Staggered starts reduce this value."
+  },
+  "decode_scaling": {
+    "concurrencies": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "series": [
+      {
+        "name": "Code",
+        "name_zh": "代码",
+        "task": "Python functions",
+        "task_zh": "Python 函数",
+        "color": [
+          34,
+          197,
+          94
+        ],
+        "vals": [
+          184.4,
+          216.8,
+          227.0,
+          382.5,
+          527.6
+        ]
+      },
+      {
+        "name": "JSON",
+        "name_zh": "JSON",
+        "task": "GPU metrics",
+        "task_zh": "GPU 指标数组",
+        "color": [
+          56,
+          189,
+          248
+        ],
+        "vals": [
+          174.2,
+          210.4,
+          275.1,
+          578.3,
+          922.1
+        ]
+      },
+      {
+        "name": "Structured",
+        "name_zh": "结构化输出",
+        "task": "Count 1–200",
+        "task_zh": "连续计数 1–200",
+        "color": [
+          245,
+          158,
+          11
+        ],
+        "vals": [
+          199.4,
+          317.4,
+          340.3,
+          897.6,
+          1441.7
+        ]
+      },
+      {
+        "name": "Prose",
+        "name_zh": "散文",
+        "task": "Hash maps",
+        "task_zh": "哈希表讲解",
+        "color": [
+          192,
+          132,
+          252
+        ],
+        "vals": [
+          99.0,
+          142.5,
+          184.4,
+          271.6,
+          384.1
+        ]
+      }
+    ],
+    "version": "v1.0.0",
+    "date": "2026-12-26"
+  },
+  "prefill_1m": {
+    "labels": [
+      "4K",
+      "8K",
+      "16K",
+      "32K",
+      "64K",
+      "128K",
+      "256K",
+      "512K",
+      "960K"
+    ],
+    "tokens": [
+      4108,
+      8204,
+      16396,
+      32780,
+      65548,
+      131083,
+      262155,
+      524299,
+      983051
+    ],
+    "ttft_s": [
+      0.32,
+      0.514,
+      0.922,
+      1.721,
+      3.358,
+      6.706,
+      13.61,
+      28.0,
+      55.1
+    ],
+    "e2e_tps": [
+      12846.7,
+      15952.3,
+      17779.8,
+      19043.6,
+      19522.5,
+      19546.0,
+      19259.4,
+      18724.9,
+      17842.3
+    ],
+    "sub": "Console preset size  ·  Uncached prompt tokens / TTFT  ·  Includes all fixed overhead",
+    "sub_zh": "横轴为面板档位  ·  冷预填充速度 = 未缓存的输入 token 数 ÷ 首字耗时，保留全部固定开销"
+  },
+  "claude_pd": {
+    "version": "v1.0.0",
+    "levels": [
+      "1 agent",
+      "8 agents",
+      "16 agents"
+    ],
+    "levels_zh": [
+      "1 路",
+      "8 路",
+      "16 路"
+    ],
+    "first_p50_ms": [
+      419.9,
+      2009.7,
+      4473.4
+    ],
+    "followup_p50_ms": [
+      178.1,
+      535.5,
+      761.5
+    ],
+    "gen_tps": [
+      95.9,
+      148.2,
+      156.8
+    ],
+    "sub": "/v1/messages  ·  Auto scheduling  ·  Generated tokens divided by total elapsed time",
+    "sub_zh": "/v1/messages  ·  自动调度  ·  生成吞吐量按四轮输出总量除以总耗时计算"
+  },
+  "banner_zh": {
+    "subtitle": "DeepSeek V4.1 Flash 1214  ·  4 台 DGX Spark 无交换机直连",
+    "stats": [
+      [
+        "1,441.7",
+        "16 路解码峰值 · tok/s"
+      ],
+      [
+        "527.6",
+        "16 路代码 · tok/s"
+      ],
+      [
+        "19,546",
+        "128K 冷预填充 · tok/s"
+      ],
+      [
+        "17,842",
+        "960K 冷预填充 · tok/s"
+      ]
+    ]
+  },
+  "decode_peak_zh": {
+    "file": "chart-decode-peak.png",
+    "rows": [
+      [
+        "连续计数",
+        1441.7,
+        "单路均值 90.1  ·  平均活跃 16.0 路",
+        "gold"
+      ],
+      [
+        "JSON 生成",
+        922.1,
+        "单路均值 59.7  ·  平均活跃 15.4 路",
+        "cyan"
+      ],
+      [
+        "Python 代码",
+        527.6,
+        "单路均值 35.9  ·  平均活跃 14.7 路",
+        "emerald"
+      ],
+      [
+        "散文",
+        384.1,
+        "单路均值 25.5  ·  平均活跃 15.1 路",
+        "violet"
+      ]
+    ],
+    "title": "16 路并发解码吞吐量（tok/s）",
+    "sub": "v1.0.0  ·  每路生成 256 个 token  ·  起始上下文为 0",
+    "note": "平均活跃路数 = 各路解码时长之和 ÷ 整批解码时长。各路首字到达时间不同，平均值会低于 16。"
+  }
+}
