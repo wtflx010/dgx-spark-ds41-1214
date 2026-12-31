@@ -115,9 +115,22 @@ clients / agents
 - 有界请求体（分块/无长度请求体 64 MiB 上限）、有界线程池队列。
 - 视觉抓取器 DNS 固定并屏蔽内网地址段。
 
-### 3.9 Web UI 与监控看板
+### 3.9 YYDATA 看板（推荐）
 
-仓库自带纯 C++20 实时看板（`spark-tp4-webui`），由 `engine/webui/` 构建，浏览器资源全部内嵌进二进制，不需要 Node.js 或额外 Web 服务器。它直接从引擎读取实时数据（`/health`、`/v1/chat/completions`、`/metrics`），包含：
+**YYDATA** 是我们日常真正使用的监控看板。它的前端静态资源（已脱敏）收录在 [`integrations/yydata/static/`](integrations/yydata/static/)，配合一个轻量 Python 适配器（`integrations/yydata/adapter.py`），从 spark-tp4 的 `/health`、`/metrics` 和 `/v1/models` 读取实时数据。页面支持中文/英文，展示运行中模型、预填充/生成速率、实时并发、累计 token、TTFT、前缀缓存命中率、KV 占用以及速率趋势。
+
+![YYDATA 看板](assets/yydata/overview-zh.png)
+
+```bash
+python3 integrations/yydata/adapter.py --upstream http://127.0.0.1:8002 --port 8894
+# 打开 http://127.0.0.1:8894/
+```
+
+参数说明与脱敏说明见 [`integrations/yydata/README.md`](integrations/yydata/README.md)。
+
+### 3.10 自带 Web UI（仅测试/调试用）
+
+仓库自带纯 C++20 实时看板（`spark-tp4-webui`），由 `engine/webui/` 构建，浏览器资源全部内嵌进二进制，不需要 Node.js 或额外 Web 服务器。它仅用于本地测试和调试，不作为生产监控看板。它直接从引擎读取实时数据（`/health`、`/v1/chat/completions`、`/metrics`），包含：
 
 - **总览**：总处理 token、前缀缓存命中率、生成/预填充速率、运行与排队请求、槽位状态。
 - **硬件**：GPU 统一内存占用、负载与温度曲线，以及槽位 / 精度 / 环网 / CUDA 信息。

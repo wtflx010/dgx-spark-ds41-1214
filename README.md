@@ -115,9 +115,22 @@ Measured on the reference 4-node cluster: head `MemAvailable` went from **~1.9 G
 - Bounded bodies (64 MiB for chunked/length-less bodies), bounded thread-pool queues.
 - Vision fetcher DNS pinning and private-range blocking.
 
-### 3.9 Web UI & monitoring dashboard
+### 3.9 YYDATA dashboard (recommended)
 
-A pure C++20 real-time dashboard (`spark-tp4-webui`) is built from `engine/webui/` with all browser assets embedded into the binary — no Node.js, no external web server. It reads live data from the engine (`/health`, `/v1/chat/completions`, `/metrics`) and ships with:
+**YYDATA** is the dashboard we actually use for daily monitoring. Its static frontend is bundled (sanitized) under [`integrations/yydata/static/`](integrations/yydata/static/) together with a small Python adapter (`integrations/yydata/adapter.py`) that feeds the live dashboard from spark-tp4 `/health`, `/metrics` and `/v1/models`. It shows the running model, live prefill/decode throughput, concurrency, token totals, TTFT, prefix-cache hit rate, KV usage and rate history, in Chinese and English.
+
+![YYDATA dashboard](assets/yydata/overview-en.png)
+
+```bash
+python3 integrations/yydata/adapter.py --upstream http://127.0.0.1:8002 --port 8894
+# open http://127.0.0.1:8894/
+```
+
+See [`integrations/yydata/README.md`](integrations/yydata/README.md) for options and sanitization notes.
+
+### 3.10 Built-in Web UI (testing / debugging only)
+
+A pure C++20 real-time dashboard (`spark-tp4-webui`) is built from `engine/webui/` with all browser assets embedded into the binary — no Node.js, no external web server. It is intended for local testing and debugging, not as the production dashboard. It reads live data from the engine (`/health`, `/v1/chat/completions`, `/metrics`) and ships with:
 
 - **Overview**: total tokens, prefix-cache hit rate, generation / prefill throughput, running and queued requests, per-slot state.
 - **Hardware**: GPU unified-memory usage, load and temperature history, slot / precision / ring / CUDA information.
