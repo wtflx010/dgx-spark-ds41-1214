@@ -87,7 +87,7 @@ endif()
 
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 
-foreach(dir common weights comm kernels attn dspark engram model webui server tests)
+foreach(dir common weights comm kernels attn dspark engram model server tests)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/CMakeLists.txt)
     add_subdirectory(${dir})
   endif()
