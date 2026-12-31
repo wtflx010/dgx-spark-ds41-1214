@@ -128,27 +128,6 @@ python3 integrations/yydata/adapter.py --upstream http://127.0.0.1:8002 --port 8
 
 See [`integrations/yydata/README.md`](integrations/yydata/README.md) for options and sanitization notes.
 
-### 3.10 Built-in Web UI (testing / debugging only)
-
-A pure C++20 real-time dashboard (`spark-tp4-webui`) is built from `engine/webui/` with all browser assets embedded into the binary — no Node.js, no external web server. It is intended for local testing and debugging, not as the production dashboard. It reads live data from the engine (`/health`, `/v1/chat/completions`, `/metrics`) and ships with:
-
-- **Overview**: total tokens, prefix-cache hit rate, generation / prefill throughput, running and queued requests, per-slot state.
-- **Hardware**: GPU unified-memory usage, load and temperature history, slot / precision / ring / CUDA information.
-- **Logs & request capture**: live engine/front log tail and request tracing for debugging.
-- **Bench**: built-in decode / prefill benchmark runner with concurrency and prompt-type selection.
-- **API & keys**: API key display/rotation, admin controls, P/D scheduling mode.
-
-![spark-tp4 webui overview](assets/webui/dashboard.png)
-
-| Hardware tab | Request capture tab |
-|---|---|
-| ![hardware](assets/webui/hardware.png) | ![capture](assets/webui/capture.png) |
-
-```bash
-# standalone preview against a running engine (default port 8000)
-spark-tp4-webui --port 8000 --upstream http://127.0.0.1:8888 --scrape-metrics
-```
-
 ---
 
 ## 4. Benchmarks (reference cluster)
