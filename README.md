@@ -230,6 +230,7 @@ bench/             benchmark helpers
 micro/             RDMA / kernel microbenchmarks
 networking/        ConnectX-7 hairpin config and setup
 tools/             benchmark, vision encoder, weight utilities
+integrations/      optional integrations (yydata/: sanitized YYDATA static frontend + spark-tp4 adapter)
 fleet/             fleet.conf template
 docs/              architecture, deployment, protocol, ring, vision, engram, ...
 scripts/           test runner and launcher shim

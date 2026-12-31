@@ -230,6 +230,7 @@ bench/             基准辅助工具
 micro/             RDMA / 算子微基准
 networking/        ConnectX-7 hairpin 配置与安装
 tools/             基准、视觉编码器、权重工具
+integrations/      可选集成（yydata/：脱敏后的 YYDATA 静态前端 + spark-tp4 适配器）
 fleet/             fleet.conf 模板
 docs/              架构、部署、协议、环网、视觉、Engram 等文档
 scripts/           测试入口与启动 shim
