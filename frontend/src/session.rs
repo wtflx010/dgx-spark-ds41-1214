@@ -1103,7 +1103,7 @@ impl SessionTable {
 mod tests {
     use super::*;
 
-    const TOKENIZER: &str = "/data/models/DeepSeek-V4.1-Flash-1214/tokenizer.json";
+    const TOKENIZER: &str = "/data/models/deepseek-ai/DeepSeek-V4.1-Flash-1214/tokenizer.json";
 
     #[test]
     fn evict_protects_fork_base_at_capacity() {

@@ -73,7 +73,7 @@ pub struct ServerConfig {
 /// requests may need more (--max-body-mb); see docs/vision.md for what a large body costs in memory.
 pub const DEFAULT_MAX_BODY_BYTES: usize = 64 << 20;
 
-/// Monotonic counters for /metrics (`spark_tp4:*` Prometheus exposition).
+/// Monotonic counters for /metrics (`tensorfold:*` Prometheus exposition).
 ///
 /// `CACHED_TOTAL` counts the prompt tokens whose KV was reused, and those sit *inside*
 /// `PROMPT_TOTAL` (see `Done::cached_tokens`): scrapers derive cold prefill as `prompt - cached`,
@@ -622,24 +622,24 @@ fn metrics_body(running: u32, waiting: u32) -> String {
     let prompt = PROMPT_TOTAL.load(Ordering::Relaxed);
     let cached = CACHED_TOTAL.load(Ordering::Relaxed);
     let mut body = format!(
-        "# TYPE spark_tp4:requests_running gauge\nspark_tp4:requests_running {running}\n\
-# TYPE spark_tp4:requests_waiting gauge\nspark_tp4:requests_waiting {waiting}\n\
-# TYPE spark_tp4:generation_tokens_total counter\nspark_tp4:generation_tokens_total {gen}\n\
-# TYPE spark_tp4:prompt_tokens_total counter\nspark_tp4:prompt_tokens_total {prompt}\n\
-# TYPE spark_tp4:prompt_tokens_cached_total counter\nspark_tp4:prompt_tokens_cached_total {cached}\n\
-# TYPE spark_tp4:prompt_cache_hits_total counter\nspark_tp4:prompt_cache_hits_total {cached}\n\
-# TYPE spark_tp4:prompt_cache_queries_total counter\nspark_tp4:prompt_cache_queries_total {prompt}\n\
-# TYPE spark_tp4:generation_tokens_running gauge\nspark_tp4:generation_tokens_running {}\n\
-# TYPE spark_tp4:decode_tokens_per_second gauge\nspark_tp4:decode_tokens_per_second {gen_rate:.2}\n\
-# TYPE spark_tp4:prefill_tokens_per_second gauge\nspark_tp4:prefill_tokens_per_second {prefill_rate:.2}\n",
+        "# TYPE tensorfold:requests_running gauge\ntensorfold:requests_running {running}\n\
+# TYPE tensorfold:requests_waiting gauge\ntensorfold:requests_waiting {waiting}\n\
+# TYPE tensorfold:generation_tokens_total counter\ntensorfold:generation_tokens_total {gen}\n\
+# TYPE tensorfold:prompt_tokens_total counter\ntensorfold:prompt_tokens_total {prompt}\n\
+# TYPE tensorfold:prompt_tokens_cached_total counter\ntensorfold:prompt_tokens_cached_total {cached}\n\
+# TYPE tensorfold:prompt_cache_hits_total counter\ntensorfold:prompt_cache_hits_total {cached}\n\
+# TYPE tensorfold:prompt_cache_queries_total counter\ntensorfold:prompt_cache_queries_total {prompt}\n\
+# TYPE tensorfold:generation_tokens_running gauge\ntensorfold:generation_tokens_running {}\n\
+# TYPE tensorfold:decode_tokens_per_second gauge\ntensorfold:decode_tokens_per_second {gen_rate:.2}\n\
+# TYPE tensorfold:prefill_tokens_per_second gauge\ntensorfold:prefill_tokens_per_second {prefill_rate:.2}\n",
         GEN_RUNNING.load(Ordering::Relaxed),
     );
     let count = TTFT_COUNT.load(Ordering::Relaxed);
-    push_histogram(&mut body, "spark_tp4:time_to_first_token_seconds", "Time to the first output token.", &SHORT_BOUNDS, &TTFT_BUCKETS, count, TTFT_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
+    push_histogram(&mut body, "tensorfold:time_to_first_token_seconds", "Time to the first output token.", &SHORT_BOUNDS, &TTFT_BUCKETS, count, TTFT_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
     let count = PREFILL_COUNT.load(Ordering::Relaxed);
-    push_histogram(&mut body, "spark_tp4:request_prefill_seconds", "Engine prefill time of a completed request.", &SHORT_BOUNDS, &PREFILL_BUCKETS, count, PREFILL_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
+    push_histogram(&mut body, "tensorfold:request_prefill_seconds", "Engine prefill time of a completed request.", &SHORT_BOUNDS, &PREFILL_BUCKETS, count, PREFILL_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
     let count = REQ_COUNT.load(Ordering::Relaxed);
-    push_histogram(&mut body, "spark_tp4:request_latency_seconds", "End-to-end latency of a completed request.", &LATENCY_BOUNDS, &LATENCY_BUCKETS, count, f64::from_bits(REQ_SUM_BITS.load(Ordering::Relaxed)));
+    push_histogram(&mut body, "tensorfold:request_latency_seconds", "End-to-end latency of a completed request.", &LATENCY_BOUNDS, &LATENCY_BUCKETS, count, f64::from_bits(REQ_SUM_BITS.load(Ordering::Relaxed)));
     // Memory watchdog state written by engine rank 0 (`<engine socket>.memwatch`).
     if let Some(p) = MEMWATCH_FILE.get() {
         if let Ok(raw) = std::fs::read_to_string(p) {
@@ -663,11 +663,23 @@ fn metrics_body(running: u32, waiting: u32) -> String {
             body.push_str(&format!("spark_tp4:memwatch_clear_events_total {}\n", g("clear_events")));
         }
     }
+    // Transition alias: mirror every `tensorfold:` series under the new `spark_tp4:` prefix.
+    {
+        let mut alias = String::with_capacity(body.len());
+        for line in body.lines() {
+            if line.contains("tensorfold:") {
+                alias.push_str(&line.replace("tensorfold:", "spark_tp4:"));
+                alias.push('\n');
+            }
+        }
+        body.push_str(&alias);
+    }
+
     body
 }
 
 /// Load gauges for the pipeline scheduler and Prometheus scrapers
-/// (`spark_tp4:requests_running`, `spark_tp4:requests_waiting`). Unauthenticated, like /health.
+/// (`tensorfold:requests_running`, `tensorfold:requests_waiting`). Unauthenticated, like /health.
 async fn metrics(State(app): State<Arc<App>>) -> Response {
     let (running, waiting) = app.gate.load();
     (StatusCode::OK, [("content-type", "text/plain; version=0.0.4")], metrics_body(running, waiting)).into_response()
@@ -683,35 +695,35 @@ mod metrics_tests {
     fn the_exposition_has_every_series() {
         let body = metrics_body(2, 1);
         let series = [
-            "spark_tp4:requests_running 2",
-            "spark_tp4:requests_waiting 1",
-            "spark_tp4:generation_tokens_total ",
-            "spark_tp4:prompt_tokens_total ",
-            "spark_tp4:prompt_tokens_cached_total ",
-            "spark_tp4:prompt_cache_hits_total ",
-            "spark_tp4:prompt_cache_queries_total ",
-            "spark_tp4:generation_tokens_running ",
-            "spark_tp4:decode_tokens_per_second ",
-            "spark_tp4:prefill_tokens_per_second ",
-            "spark_tp4:time_to_first_token_seconds_bucket{le=\"0.01\"} ",
-            "spark_tp4:time_to_first_token_seconds_sum ",
-            "spark_tp4:time_to_first_token_seconds_count ",
-            "spark_tp4:request_prefill_seconds_bucket{le=\"0.01\"} ",
-            "spark_tp4:request_prefill_seconds_sum ",
-            "spark_tp4:request_prefill_seconds_count ",
-            "spark_tp4:request_latency_seconds_bucket{le=\"0.1\"} ",
-            "spark_tp4:request_latency_seconds_sum ",
-            "spark_tp4:request_latency_seconds_count ",
+            "tensorfold:requests_running 2",
+            "tensorfold:requests_waiting 1",
+            "tensorfold:generation_tokens_total ",
+            "tensorfold:prompt_tokens_total ",
+            "tensorfold:prompt_tokens_cached_total ",
+            "tensorfold:prompt_cache_hits_total ",
+            "tensorfold:prompt_cache_queries_total ",
+            "tensorfold:generation_tokens_running ",
+            "tensorfold:decode_tokens_per_second ",
+            "tensorfold:prefill_tokens_per_second ",
+            "tensorfold:time_to_first_token_seconds_bucket{le=\"0.01\"} ",
+            "tensorfold:time_to_first_token_seconds_sum ",
+            "tensorfold:time_to_first_token_seconds_count ",
+            "tensorfold:request_prefill_seconds_bucket{le=\"0.01\"} ",
+            "tensorfold:request_prefill_seconds_sum ",
+            "tensorfold:request_prefill_seconds_count ",
+            "tensorfold:request_latency_seconds_bucket{le=\"0.1\"} ",
+            "tensorfold:request_latency_seconds_sum ",
+            "tensorfold:request_latency_seconds_count ",
         ];
         for want in series {
             assert!(body.contains(want), "{want} missing from /metrics:\n{body}");
         }
-        let samples: Vec<&str> = body.lines().filter(|l| l.starts_with("spark_tp4:")).collect();
+        let samples: Vec<&str> = body.lines().filter(|l| l.starts_with("tensorfold:")).collect();
         assert!(samples.len() >= series.len(), "/metrics:\n{body}");
         for line in samples {
             let (name, value) = line.rsplit_once(' ').expect("a sample line has a value");
             assert!(value.parse::<f64>().is_ok(), "not a number: {line}");
-            assert!(name.starts_with("spark_tp4:"), "unprefixed series: {line}");
+            assert!(name.starts_with("tensorfold:"), "unprefixed series: {line}");
         }
     }
 }
