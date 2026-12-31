@@ -1,0 +1,179 @@
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-slow: 260ms;
+  --motion-ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+.view {
+  animation: none;
+}
+
+.view.is-entering {
+  animation: view-enter var(--motion-base) var(--motion-ease) both;
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nav-item::before {
+  transform-origin: center;
+  transition: transform var(--motion-fast) var(--motion-ease),
+    opacity var(--motion-fast) linear;
+}
+
+.nav-item:hover::before {
+  transform: scaleY(1.18);
+}
+
+button,
+.btn,
+.icon-btn,
+.nav-item,
+.store-card,
+.model-list-card,
+.cluster-stat,
+.stat-card,
+.card {
+  transition-property: transform, background-color, border-color, box-shadow, color, opacity;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--motion-ease);
+}
+
+button:not(:disabled):active,
+.btn:not(:disabled):active,
+.icon-btn:not(:disabled):active {
+  transform: translateY(1px) scale(.97);
+}
+
+.btn:not(:disabled):hover,
+.icon-btn:not(:disabled):hover {
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .1);
+}
+
+.model-list-card:hover,
+.cluster-stat:hover,
+.stat-card:hover,
+.store-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, .08);
+}
+
+#refresh-now .icon,
+#ns-refresh .icon,
+#ns-topology-refresh .icon,
+#dk-refresh .icon {
+  transition: transform var(--motion-slow) var(--motion-ease);
+}
+
+#refresh-now:hover .icon,
+#ns-refresh:hover .icon,
+#ns-topology-refresh:hover .icon,
+#dk-refresh:hover .icon {
+  transform: rotate(180deg);
+}
+
+.data-table tbody tr,
+.ns-card,
+.job-row,
+.event,
+.audit-row {
+  transition: background-color var(--motion-fast) linear,
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.data-table tbody tr:hover,
+.ns-card:hover,
+.job-row:hover {
+  transform: translateX(2px);
+}
+
+.drawer,
+.dgx-node-menu,
+.dk-node-menu,
+.scrim,
+.sidebar,
+.sidebar-overlay {
+  transition-property: transform, opacity, visibility;
+  transition-duration: var(--motion-base);
+  transition-timing-function: var(--motion-ease);
+}
+
+dialog[open] {
+  animation: dialog-in var(--motion-base) var(--motion-ease) both;
+}
+
+dialog[open]::backdrop {
+  animation: backdrop-in var(--motion-fast) linear both;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(.985);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.toast:not([hidden]) {
+  animation: toast-enter var(--motion-base) var(--motion-ease) both;
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(.98);
+  }
+}
+
+.model-list-empty,
+.engine-empty,
+.empty {
+  animation: soft-in var(--motion-base) var(--motion-ease) both;
+}
+
+@keyframes soft-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.cluster-stat strong,
+.stat-value,
+.engine-stat-value {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+
+  button:not(:disabled):active,
+  .btn:not(:disabled):active,
+  .icon-btn:not(:disabled):active,
+  .model-list-card:hover,
+  .cluster-stat:hover,
+  .stat-card:hover,
+  .store-card:hover {
+    transform: none;
+  }
+}

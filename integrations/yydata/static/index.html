@@ -1,0 +1,2635 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="static-build" content="c1a903a5bc34">
+  <title>小模型观测台</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css?v=7135a86deaca">
+  <link rel="stylesheet" href="/redesign.css?v=5f89339f1fe2">
+  <link rel="stylesheet" href="/realtime.css?v=7bd71ede151a">
+  <link rel="stylesheet" href="/vendor/xterm/xterm.css">
+  <link rel="stylesheet" href="/node-status.css?v=550ea4f190cd">
+  <link rel="stylesheet" href="/node-manage.css?v=36672e386223">
+  <link rel="stylesheet" href="/parity.css?v=79174128439c">
+  <link rel="stylesheet" href="/guard.css?v=9f1870c24364">
+  <link rel="stylesheet" href="/action-feedback.css?v=b0e7ab530fe3">
+  <link rel="stylesheet" href="/storage.css?v=3df56a974ecc">
+  <link rel="stylesheet" href="/usage.css?v=d5ca6d9436ed">
+  <link rel="stylesheet" href="/motion.css?v=e32fa4e4c91c">
+  <link rel="stylesheet" href="/memory.css?v=2c31ab022c79">
+  <link rel="stylesheet" href="/theme.css?v=a1d9e19b1206">
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem("yydata-theme");
+        if (theme !== "dark" && theme !== "light") theme = "light";
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (_) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" aria-label="主导航">
+      <a class="brand" href="#overview" aria-label="小模型观测台">
+        <img class="brand-logo" src="/yydata-logo.svg" alt="YYDATA">
+      </a>
+      <button class="sidebar-close" id="sidebar-close" type="button" title="关闭菜单" aria-label="关闭菜单">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <nav class="side-nav">
+        <div class="nav-group">
+          <p class="nav-label">概览</p>
+          <a class="nav-item active" href="#overview" data-view="overview">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2-7 4 14 2-7h4"/></svg>
+            <span>实时看板</span>
+          </a>
+          <a class="nav-item" href="#nodes" data-view="nodes">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
+            <span>节点状态</span>
+          </a>
+          <a class="nav-item" href="#cluster-nodes" data-view="cluster-nodes">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7M7 8.2l4 7.4M17 8.2l-4 7.4"/></svg>
+            <span>节点纳管</span>
+          </a>
+        </div>
+        <div class="nav-group">
+          <p class="nav-label">模型操作</p>
+          <a class="nav-item" href="#playground" data-view="playground">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <span>试玩台</span>
+          </a>
+          <a class="nav-item" href="#deepseek" data-view="deepseek">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 3z"/><path d="M8 9h8M8 12h5"/><path d="m16 16 2 2 3-4"/></svg>
+            <span>深度求索</span>
+          </a>
+          <a class="nav-item" href="#memory" data-view="memory">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a3.5 3.5 0 0 0-3.5 3.5v.7A4 4 0 0 0 4 11.5c0 1.3.6 2.4 1.5 3.1A4 4 0 0 0 9 20h1V4zM15 4a3.5 3.5 0 0 1 3.5 3.5v.7A4 4 0 0 1 20 11.5c0 1.3-.6 2.4-1.5 3.1A4 4 0 0 1 15 20h-1V4z"/><path d="M9 9h3M12 15h3"/></svg>
+            <span>记忆中心</span>
+          </a>
+          <a class="nav-item" href="#models" data-view="models">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 17l8 4 8-4"/></svg>
+            <span>模型商店</span>
+          </a>
+          <a class="nav-item" href="#dgx" data-view="dgx">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v5H5zM5 15h14v5H5z"/><path d="M8 6.5h.01M8 17.5h.01M12 9v6"/></svg>
+            <span>DGX 模型配置</span>
+          </a>
+          <a class="nav-item" href="#docker" data-view="docker">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15h14a4 4 0 0 0 4-4c0-2-1.5-3.5-3.5-3.5-.8 0-1.5.2-2.1.6C14.9 6.6 13.4 5.5 12 5.5c-.6 0-1.2.1-1.7.4V4H9v2.2c-.3.1-.5.2-.8.4H6v2.5H3z"/><path d="M7 9h2v2H7zM11 9h2v2h-2zM15 9h2v2h-2zM7 12h2v2H7zM11 12h2v2h-2zM15 12h2v2h-2z"/><path d="M5 20c3 0 3-1.5 6-1.5s3 1.5 6 1.5"/></svg>
+            <span>Docker 管理</span>
+          </a>
+        </div>
+        <div class="nav-group">
+          <p class="nav-label">运维统计</p>
+          <a class="nav-item" href="#usage" data-view="usage">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+            <span>用量管理</span>
+          </a>
+        </div>
+        <div class="nav-group">
+          <p class="nav-label">系统管理</p>
+          <a class="nav-item" href="#guard" data-view="guard">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 8.2 7 10 4.1-1.8 7-5.6 7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span>资源守卫</span>
+          </a>
+          <a class="nav-item" href="#storage" data-view="storage">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></svg>
+            <span>空间守卫</span>
+          </a>
+          <a class="nav-item" href="#settings" data-view="settings">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
+            <span>设置</span>
+          </a>
+        </div>
+      </nav>
+      <p class="version">v0.6.0</p>
+    </aside>
+    <div class="sidebar-overlay" id="sidebar-overlay" hidden></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn sidebar-menu-toggle" id="sidebar-menu-toggle" type="button" title="打开菜单" aria-label="打开菜单" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <button class="icon-btn sidebar-collapse-toggle" id="sidebar-collapse-toggle" type="button" title="收起侧边栏" aria-label="收起侧边栏" aria-expanded="true">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg>
+        </button>
+        <div class="page-heading">
+          <h1 id="page-title">实时看板</h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-btn pref-toggle" id="language-toggle" type="button" title="Switch to English" aria-label="Switch to English">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+            <span class="pref-toggle-label" id="language-toggle-label" data-i18n-ignore>EN</span>
+          </button>
+          <button class="icon-btn pref-toggle" id="theme-toggle" type="button" title="夜间模式" aria-label="夜间模式">
+            <svg class="icon theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>
+            <svg class="icon theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg>
+          </button>
+          <button class="icon-btn" id="refresh-now" type="button" title="立即刷新" aria-label="立即刷新">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.7"/><path d="M20 4v7h-7"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="view" id="status-view">
+          <section class="model-list-card" id="model-list-card" aria-label="运行中模型">
+            <div class="model-list-header">
+              <span class="model-list-title">
+                <span class="model-list-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M12 3l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 17l8 4 8-4"/></svg>
+                </span>
+                运行中模型
+              </span>
+              <span class="model-list-subtitle" id="model-list-subtitle"></span>
+            </div>
+            <div class="model-list-body" id="model-list-body">
+              <div class="model-list-empty">暂无运行中的模型</div>
+            </div>
+          </section>
+
+          <section class="cluster-strip" id="cluster-strip" aria-label="集群实时统计">
+            <article class="cluster-stat tone-success" data-cluster="online">
+              <span class="cluster-label">在线节点</span>
+              <strong id="cluster-online">—</strong>
+              <small id="cluster-online-sub">正在读取</small>
+            </article>
+            <article class="cluster-stat tone-success" data-cluster="gpu-temp">
+              <span class="cluster-label">最高 GPU 温度</span>
+              <strong id="cluster-gpu-temp">—</strong>
+              <small id="cluster-gpu-temp-sub">—</small>
+            </article>
+            <article class="cluster-stat tone-success" data-cluster="board-temp">
+              <span class="cluster-label">最高板级温度</span>
+              <strong id="cluster-board-temp">—</strong>
+              <small id="cluster-board-temp-sub">—</small>
+            </article>
+            <article class="cluster-stat tone-success" data-cluster="gpu-avg">
+              <span class="cluster-label">GPU 平均占用</span>
+              <strong id="cluster-gpu-avg">—</strong>
+              <small id="cluster-gpu-avg-sub">—</small>
+            </article>
+            <article class="cluster-stat tone-warning" data-cluster="mem-avg">
+              <span class="cluster-label">平均内存占用</span>
+              <strong id="cluster-mem-avg">—</strong>
+              <small id="cluster-mem-avg-sub">—</small>
+            </article>
+            <article class="cluster-stat tone-power" data-cluster="power">
+              <span class="cluster-label">集群总功率</span>
+              <strong id="cluster-power">—</strong>
+              <small id="cluster-power-sub">—</small>
+            </article>
+          </section>
+
+          <section class="model-list-card" id="vllm-stats-card" aria-label="推理引擎实时统计">
+            <div class="model-list-header">
+              <span class="model-list-title">
+                <span class="model-list-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+                </span>
+                推理引擎实时统计
+              </span>
+              <div class="model-list-head-tools">
+                <div class="engine-switcher" id="engine-switcher" role="tablist" aria-label="选择要查看的模型"></div>
+                <span class="model-list-subtitle" id="vllm-stats-subtitle"></span>
+              </div>
+            </div>
+            <div class="model-list-body">
+              <div class="usage-summary-grid" id="vllm-stats-grid">
+                <div class="model-list-empty">加载中…</div>
+              </div>
+              <div id="vllm-rate-chart" role="img" aria-label="最近 30 分钟预填充与生成速率"></div>
+            </div>
+          </section>
+
+          <section class="model-list-card" id="node-detail-section" aria-label="节点系统状态">
+            <div class="model-list-header">
+              <span class="model-list-title">
+                <span class="model-list-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
+                </span>
+                节点系统状态
+              </span>
+              <span class="model-list-subtitle" id="node-status-subtitle"></span>
+            </div>
+            <div class="node-detail-grid" id="node-detail-grid"></div>
+          </section>
+
+          <footer class="page-foot">
+            <span>数据来自节点实时采集，仅用于诊断，不改变服务运行状态。</span>
+            <span>小模型观测台</span>
+          </footer>
+        </section>
+
+        <section class="view" id="nodes-view" hidden>
+          <div class="page-head ns-page-head">
+            <div class="page-head-main">
+              <div class="page-head-title">节点状态</div>
+              <div class="page-head-sub">通过 agent 网络实时采集集群各节点状态，每 5 秒自动刷新（后端 5 秒采集一次）</div>
+            </div>
+            <div class="page-toolbar">
+              <button class="btn btn-secondary" id="ns-refresh" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>立即刷新</button>
+              <span class="ns-danger-group">
+                <span class="ns-danger-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 9v5M12 17h.01"/></svg>批量操作</span>
+                <button class="btn btn-sm btn-warning" id="ns-reboot-all" type="button">一键重启（全部节点）</button>
+                <button class="btn btn-sm btn-danger" id="ns-shutdown-all" type="button">一键关机（全部节点）</button>
+              </span>
+            </div>
+          </div>
+
+          <div class="stats-grid ns-stats" id="ns-stats">
+            <article class="stat-card"><div class="ns-stat-head"><span class="ns-stat-icon" id="ns-total-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></span><span class="stat-title">节点总数</span></div><div class="stat-value" id="ns-total">—</div><div class="stat-sub" id="ns-total-sub"></div></article>
+            <article class="stat-card"><div class="ns-stat-head"><span class="ns-stat-icon" id="ns-online-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg></span><span class="stat-title">在线节点</span></div><div class="stat-value" id="ns-online">—</div><div class="stat-sub" id="ns-online-sub"></div><div class="ns-rate-bar"><i id="ns-online-bar"></i></div></article>
+            <article class="stat-card"><div class="ns-stat-head"><span class="ns-stat-icon" id="ns-gpu-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span class="stat-title">平均 GPU 利用率</span></div><div class="stat-value" id="ns-gpu-avg">—</div><div class="stat-sub" id="ns-gpu-avg-sub"></div></article>
+            <article class="stat-card"><div class="ns-stat-head"><span class="ns-stat-icon" id="ns-vram-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20V7"/></svg></span><span class="stat-title">平均显存利用率</span></div><div class="stat-value" id="ns-vram-avg">—</div><div class="stat-sub" id="ns-vram-avg-sub"></div></article>
+            <article class="stat-card"><div class="ns-stat-head"><span class="ns-stat-icon" id="ns-mem-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span class="stat-title">平均内存利用率</span></div><div class="stat-value" id="ns-mem-avg">—</div><div class="stat-sub" id="ns-mem-avg-sub"></div></article>
+          </div>
+
+          <section class="card nt-card ns-topology-card">
+            <div class="card-header ns-list-head">
+              <span class="card-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h10M7 18h10M5 8v8M19 8v8"/></svg>网络拓扑</span>
+              <div class="ns-list-tools">
+                <span class="nt-hint" id="ns-topology-hint"></span>
+                <button class="btn btn-secondary btn-sm" id="ns-topology-refresh" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>重新探测</button>
+              </div>
+            </div>
+            <div class="card-body ns-topology-body">
+              <div class="nt-scroll-hint">图示较宽，可左右滑动查看完整拓扑</div>
+              <div class="nt-wrap" id="ns-topology" tabindex="0" aria-label="集群拓扑图">
+                <div class="nt-loading">正在探测集群网络…</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card ns-list-card">
+            <div class="card-header ns-list-head">
+              <span class="card-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>节点列表</span>
+              <div class="ns-list-tools">
+                <label class="ns-search">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg>
+                  <input class="ns-search-input" id="ns-q" type="text" placeholder="搜索节点名称 / IP / GPU" autocomplete="off">
+                </label>
+                <select class="form-select ns-select" id="ns-status" aria-label="节点状态筛选">
+                  <option value="all">全部状态</option>
+                  <option value="online">仅在线</option>
+                  <option value="offline">仅离线</option>
+                </select>
+                <select class="form-select ns-select" id="ns-sort" aria-label="节点排序方式">
+                  <option value="default">默认排序</option>
+                  <option value="cpu">按 CPU 使用率排序</option>
+                  <option value="mem">按内存使用率排序</option>
+                  <option value="gpu" id="ns-sort-gpu">按 GPU 使用率排序</option>
+                  <option value="vram">按显存使用率排序</option>
+                </select>
+                <span class="ns-refresh-tip" id="ns-updated-at">等待采集</span>
+              </div>
+            </div>
+            <div class="card-body"><div class="ns-cards" id="ns-cards">
+              <div class="ns-card ns-skeleton" aria-hidden="true">
+                <div class="ns-sk-line" style="width:34%"></div>
+                <div class="ns-sk-line" style="width:58%;height:10px"></div>
+                <div class="ns-sk-grid"><div class="ns-sk-box"></div><div class="ns-sk-box"></div><div class="ns-sk-box"></div><div class="ns-sk-box"></div><div class="ns-sk-box"></div><div class="ns-sk-box"></div></div>
+              </div>
+              <div class="ns-card ns-skeleton" aria-hidden="true">
+                <div class="ns-sk-line" style="width:34%"></div>
+                <div class="ns-sk-line" style="width:58%;height:10px"></div>
+                <div class="ns-sk-grid"><div class="ns-sk-box"></div><div class="ns-sk-box"></div><div class="ns-sk-box"></div><div class="ns-sk-box"></div><div class="ns-sk-box"></div><div class="ns-sk-box"></div></div>
+              </div>
+            </div></div>
+          </section>
+        </section>
+
+        <section class="view" id="cluster-nodes-view" hidden>
+          <div id="cn-page"></div>
+        </section>
+
+        <section class="view" id="events-view" hidden>
+          <section class="section-heading">
+            <div>
+              <h2>事件日志</h2>
+              <p>独立查看状态变化、恢复过程和采集错误。</p>
+            </div>
+            <span class="count-pill" id="event-count">—</span>
+          </section>
+          <section class="card events-page-card">
+            <div class="card-head">
+              <div class="card-title-group">
+                <span class="title-mark" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>
+                </span>
+                <div><h2>状态事件</h2><p>最多展示最近 200 条</p></div>
+              </div>
+              <label class="select-wrap">
+                <span>服务</span>
+                <select id="event-service-filter">
+                  <option value="all">全部服务</option>
+                </select>
+              </label>
+            </div>
+            <div id="event-list" class="event-page-list"><p class="empty">正在加载事件</p></div>
+          </section>
+          <section class="card events-page-card">
+            <div class="card-head">
+              <div class="card-title-group">
+                <span class="title-mark" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>
+                </span>
+                <div><h2>操作审计</h2><p>启停、快照和只读切换记录</p></div>
+              </div>
+            </div>
+            <form class="audit-filter-form" id="audit-filter-form">
+              <input id="audit-actor" placeholder="操作者">
+              <select id="audit-result" aria-label="审计结果筛选">
+                <option value="">全部结果</option>
+                <option value="succeeded">成功</option>
+                <option value="failed">失败</option>
+              </select>
+              <input id="audit-action" placeholder="动作前缀，如 job.">
+              <button class="btn btn-secondary btn-xs" type="submit">筛选</button>
+              <button class="btn btn-secondary btn-xs" id="audit-filter-reset" type="button">重置</button>
+            </form>
+            <div id="audit-list" class="audit-list"><p class="empty">正在加载审计</p></div>
+          </section>
+        </section>
+
+        <section class="view" id="alerts-view" hidden>
+          <section class="section-heading">
+            <div>
+              <h2>告警中心</h2>
+              <p>离线、任务失败和磁盘阈值告警；同类告警按冷却时间合并。</p>
+            </div>
+            <span class="count-pill" id="alert-count">—</span>
+          </section>
+          <section class="card alerts-card">
+            <div class="card-head">
+              <div class="card-title-group">
+                <span class="title-mark" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="M12 3l9 17H3z"/><path d="M12 9v5M12 17h.01"/></svg>
+                </span>
+                <div><h2>告警事件</h2><p>打开中的告警需要人工确认</p></div>
+              </div>
+              <label class="select-wrap">
+                <span>状态</span>
+                <select id="alert-state-filter">
+                  <option value="open">打开</option>
+                  <option value="resolved">已恢复</option>
+                  <option value="all">全部</option>
+                </select>
+              </label>
+            </div>
+            <div id="alert-list" class="alert-list"><p class="empty">正在加载告警</p></div>
+          </section>
+        </section>
+
+        <section class="view" id="models-view" hidden>
+          <section class="services-section" id="services">
+            <section class="store-hero">
+              <div class="store-hero-copy">
+                <span class="store-eyebrow">本机模型应用</span>
+                <h2>模型商店</h2>
+                <p>安装、配置并运行本机模型，通过统一 API 调用。</p>
+                <div class="store-hero-actions">
+                  <a class="btn btn-primary" href="#playground">打开试玩台</a>
+                </div>
+              </div>
+              <div class="store-hero-stats">
+                <article><span>本机模型</span><strong id="store-app-count">—</strong><small>可安装模型</small></article>
+                <article><span>正在运行</span><strong id="store-running-count">—</strong><small>健康可用</small></article>
+                <article><span>已安装</span><strong id="store-weight-count">—</strong><small>本地模型</small></article>
+              </div>
+            </section>
+            <div class="store-toolbar">
+              <nav class="store-scopes" id="filters" aria-label="按模型类型筛选">
+                <button class="active" data-filter="all" type="button">全部</button>
+                <button data-filter="llm" type="button">文本</button>
+                <button data-filter="image" type="button">生图</button>
+                <button data-filter="video" type="button">视频</button>
+                <button data-filter="asr" type="button">语音识别</button>
+                <button data-filter="tts" type="button">语音合成</button>
+                <button data-filter="music" type="button">音乐</button>
+                <button data-filter="sfx" type="button">音效</button>
+                <button data-filter="ocr" type="button">OCR</button>
+                <button data-filter="svg" type="button">SVG</button>
+              </nav>
+              <div class="store-toolbar-right">
+                <label class="search-field">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg>
+                  <input id="service-search" type="search" placeholder="搜索模型、能力或引擎" aria-label="搜索模型">
+                  <button class="search-clear" id="service-search-clear" type="button" aria-label="清除搜索" hidden>×</button>
+                </label>
+                <span class="count-pill"><span id="visible-count">—</span></span>
+              </div>
+            </div>
+            <details class="gateway-config" id="gateway-config">
+              <summary>
+                <span>统一 API 网关</span>
+                <code id="gateway-endpoint">/v1</code>
+              </summary>
+              <div class="gateway-body">
+                <form class="gateway-key-form" id="gateway-key-form">
+                  <label>名称<input name="name" maxlength="80" placeholder="例如 codex-agent" required></label>
+                  <label>能力范围<input name="scopes" placeholder="* 或 chat,image,asr"></label>
+                  <label>允许模型<input name="models" placeholder="* 或 qwen-image"></label>
+                  <label>每日额度<input name="quota" type="number" min="0" value="1000"></label>
+                  <button class="btn btn-primary btn-xs" type="submit">创建 API Key</button>
+                </form>
+                <form class="gateway-key-form gateway-alias-form" id="gateway-alias-form">
+                  <label>别名<input name="alias" placeholder="image.default" required></label>
+                  <label>模型<input name="model_id" placeholder="qwen-image" required></label>
+                  <label>能力<input name="capability" placeholder="image.generate" required></label>
+                  <button class="btn btn-secondary btn-xs" type="submit">保存别名</button>
+                </form>
+                <p class="gateway-secret" id="gateway-secret" hidden></p>
+                <div class="gateway-columns">
+                  <div><h4>API Keys</h4><div id="gateway-key-list" class="gateway-list">加载中…</div></div>
+                  <div><h4>模型别名</h4><div id="gateway-alias-list" class="gateway-list">加载中…</div></div>
+                </div>
+              </div>
+            </details>
+            <section class="service-board">
+              <div id="service-table-body" class="service-list" role="list">
+                <article class="service-card-shell service-loading">正在加载服务数据</article>
+              </div>
+            </section>
+          </section>
+        </section>
+
+        <section class="view" id="dgx-view" hidden>
+          <div class="dgx-tabs" role="tablist" aria-label="DGX 模型配置">
+            <button class="active" data-dgx-tab="models" type="button" role="tab" aria-selected="true">模型实例管理</button>
+            <button data-dgx-tab="engines" type="button" role="tab" aria-selected="false">推理引擎管理</button>
+          </div>
+          <section id="dgx-models-panel" role="tabpanel">
+            <div class="dgx-panel-card">
+              <div class="dgx-card-header">
+                <div class="dgx-counts" id="dgx-model-counts"></div>
+                <div class="dgx-card-actions">
+                  <button class="btn btn-danger" id="dgx-stop-engines" type="button" title="一键关闭所有纳管节点上的推理引擎容器（vLLM / SGLang / llama.cpp / Ollama 等）">关闭推理引擎</button>
+                  <button class="btn btn-warning" id="dgx-clean-swap" type="button" title="一键清理所有纳管节点的 swap 分区">清理Swap</button>
+                  <button class="btn btn-primary" id="dgx-add" type="button">+ 添加模型实例</button>
+                </div>
+              </div>
+              <div class="dgx-card-body">
+                <div class="dgx-table-wrapper">
+                  <table class="dgx-table" id="dgx-models-table">
+                    <thead>
+                      <tr>
+                        <th>模型名称</th><th>类型</th><th>推理引擎</th><th>部署</th><th>状态</th><th>启动时间</th><th>访问地址</th><th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dgx-model-list">
+                      <tr><td class="dgx-empty" colspan="8">正在加载 DGX 模型</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section id="dgx-engines-panel" role="tabpanel" hidden>
+            <div class="dgx-node-bar">
+              <span class="dgx-node-bar-icon" aria-hidden="true">
+                <svg class="dgx-svg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M12 10v4"/></svg>
+              </span>
+              <div class="dgx-node-bar-text">
+                <div class="dgx-node-bar-title">按节点查看镜像</div>
+                <div class="dgx-node-bar-sub">推理引擎（镜像 + 预置参数）为全局定义；下方显示所选节点上的镜像是否存在，缺镜像可一键拉取</div>
+              </div>
+              <div class="dgx-node-switch" id="dgx-node-switch">
+                <button class="dgx-node-trigger" id="dgx-engine-node-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="dgx-node-dot" aria-hidden="true"></span>
+                  <span class="dgx-node-trigger-main">
+                    <span class="dgx-node-trigger-name" id="dgx-engine-node-name">主节点<span class="dgx-node-head">head</span></span>
+                    <span class="dgx-node-trigger-sub">镜像情况以下方所选节点为准</span>
+                  </span>
+                  <svg class="dgx-svg dgx-node-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="dgx-node-menu" id="dgx-engine-node-menu" role="listbox" hidden>
+                  <div class="dgx-node-menu-head" id="dgx-engine-node-count">共 0 个节点</div>
+                  <div class="dgx-node-menu-list" id="dgx-engine-node-list"></div>
+                </div>
+              </div>
+            </div>
+            <div class="dgx-panel-card">
+              <div class="dgx-card-header">
+                <span class="dgx-card-title">推理引擎列表</span>
+                <button class="btn btn-primary" id="dgx-engine-add" type="button">+ 添加引擎</button>
+              </div>
+              <div class="dgx-card-body">
+                <div class="dgx-engine-note" id="dgx-engine-note" hidden></div>
+                <div class="dgx-table-wrapper">
+                  <table class="dgx-table dgx-engine-table" id="dgx-engines-table">
+                    <thead>
+                      <tr><th>ID</th><th>引擎名称</th><th>运行类型</th><th>镜像 / 服务标识</th><th>预置参数</th><th>节点镜像</th><th>操作</th></tr>
+                    </thead>
+                    <tbody id="dgx-engine-list">
+                      <tr><td class="dgx-empty" colspan="7">正在检查该节点镜像…</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <section class="view" id="docker-view" hidden>
+          <div class="dgx-node-bar dk-node-bar" id="dk-node-bar">
+            <span class="dgx-node-bar-icon" aria-hidden="true">
+              <svg class="dgx-svg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M12 10v4"/></svg>
+            </span>
+            <div class="dgx-node-bar-text">
+              <div class="dgx-node-bar-title">操作节点</div>
+              <div class="dgx-node-bar-sub">容器实例与镜像列表均以该节点为准</div>
+            </div>
+            <div class="dgx-node-switch" id="dk-node-switch">
+              <button class="dgx-node-trigger" id="dk-node-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span class="dgx-node-dot" aria-hidden="true"></span>
+                <span class="dgx-node-trigger-main">
+                  <span class="dgx-node-trigger-name" id="dk-node-name">加载中…</span>
+                  <span class="dgx-node-trigger-sub" id="dk-node-sub">正在读取节点</span>
+                </span>
+                <svg class="dgx-svg dgx-node-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="dgx-node-menu" id="dk-node-menu" role="listbox" aria-label="选择节点" hidden>
+                <div class="dgx-node-menu-head" id="dk-node-count">共 0 个节点</div>
+                <div class="dgx-node-menu-list" id="dk-node-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dgx-tabs dk-tabs" role="tablist" aria-label="Docker 管理">
+            <button class="active" data-docker-tab="containers" type="button" role="tab" aria-selected="true">
+              <svg class="dgx-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4-8 4z"/><path d="M4 12l8 4 8-4M4 17l8 4 8-4"/></svg>容器实例管理
+            </button>
+            <button data-docker-tab="images" type="button" role="tab" aria-selected="false">
+              <svg class="dgx-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15h14a4 4 0 0 0 4-4c0-2-1.5-3.5-3.5-3.5-.8 0-1.5.2-2.1.6C14.9 6.6 13.4 5.5 12 5.5c-.6 0-1.2.1-1.7.4V4H9v2.2c-.3.1-.5.2-.8.4H6v2.5H3z"/><path d="M7 9h2v2H7zM11 9h2v2h-2zM15 9h2v2h-2zM7 12h2v2H7zM11 12h2v2h-2zM15 12h2v2h-2z"/></svg>容器镜像管理
+            </button>
+          </div>
+
+          <section id="docker-containers-panel" role="tabpanel">
+            <div class="dgx-panel-card">
+              <div class="dgx-card-header">
+                <span class="dgx-card-title">
+                  <svg class="dgx-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4-8 4z"/><path d="M4 12l8 4 8-4M4 17l8 4 8-4"/></svg>
+                  容器实例管理<span class="dk-updated" id="dk-ctr-count"></span>
+                </span>
+                <div class="dgx-card-actions">
+                  <button class="btn btn-secondary" id="dk-refresh" type="button">刷新</button>
+                  <button class="btn btn-primary" id="dk-create" type="button">+ 新增容器</button>
+                </div>
+              </div>
+              <div class="dk-toolbar">
+                <label class="dk-search">
+                  <svg class="dgx-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+                  <input id="dk-ctr-kw" type="search" placeholder="搜索容器名 / 镜像 / 容器 ID" aria-label="搜索容器">
+                </label>
+                <select id="dk-ctr-mode" aria-label="容器筛选">
+                  <option value="all">全部容器</option>
+                  <option value="running">运行中</option>
+                  <option value="exited">已停止</option>
+                  <option value="managed">实例托管</option>
+                </select>
+              </div>
+              <div class="dgx-card-body">
+                <div class="dgx-table-wrapper">
+                  <table class="dgx-table dk-table" id="dk-containers-table">
+                    <thead><tr><th>容器</th><th>状态</th><th>资源占用</th><th>端口</th><th>创建时间</th><th>操作</th></tr></thead>
+                    <tbody id="dk-container-list"><tr><td class="dgx-empty" colspan="6">正在加载容器</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="docker-images-panel" role="tabpanel" hidden>
+            <div class="dk-stats" id="dk-image-stats"></div>
+            <div class="dgx-panel-card">
+              <div class="dgx-card-header">
+                <span class="dgx-card-title">
+                  <svg class="dgx-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15h14a4 4 0 0 0 4-4c0-2-1.5-3.5-3.5-3.5-.8 0-1.5.2-2.1.6C14.9 6.6 13.4 5.5 12 5.5c-.6 0-1.2.1-1.7.4V4H9v2.2c-.3.1-.5.2-.8.4H6v2.5H3z"/><path d="M7 9h2v2H7zM11 9h2v2h-2zM15 9h2v2h-2z"/></svg>
+                  容器镜像管理<span class="dk-updated" id="dk-updated-at"></span>
+                </span>
+                <div class="dgx-card-actions">
+                  <button class="btn btn-secondary" id="dk-images-refresh" type="button">刷新</button>
+                  <button class="btn btn-primary" id="dk-pull" type="button">拉取镜像</button>
+                </div>
+              </div>
+              <div class="dk-toolbar">
+                <label class="dk-search">
+                  <svg class="dgx-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+                  <input id="dk-kw" type="search" placeholder="搜索仓库 / 标签 / 镜像 ID" aria-label="搜索镜像">
+                </label>
+                <select id="dk-mode" aria-label="镜像筛选">
+                  <option value="all">全部镜像</option>
+                  <option value="never">从未被引用</option>
+                  <option value="stopped">已停止引用</option>
+                  <option value="inuse">正在使用</option>
+                  <option value="dangling">无标签镜像</option>
+                </select>
+              </div>
+              <div class="dgx-card-body">
+                <div class="dgx-table-wrapper">
+                  <table class="dgx-table dk-table" id="dk-images-table">
+                    <thead><tr><th>镜像 / 标签</th><th>上次引用时间</th><th>大小</th><th>创建时间</th><th>操作</th></tr></thead>
+                    <tbody id="dk-image-list"><tr><td class="dgx-empty" colspan="5">正在加载镜像</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="dk-pull-tasks" id="dk-pull-tasks"></div>
+        </section>
+
+        <section class="view" id="playground-view" hidden>
+          <section class="section-heading">
+            <div>
+              <h2>试玩台</h2>
+              <p>在本机测试视频生成、文生图、语音合成、SVG 和 OCR，结果只留在这台机器。</p>
+            </div>
+            <span class="playground-local-pill">
+              <span class="pulse" aria-hidden="true"></span>
+              本地运行
+            </span>
+          </section>
+          <div class="playground-tabs" id="playground-tabs" role="tablist" aria-label="试玩台功能">
+            <button class="playground-tab active" id="playground-tab-video" data-playground-tab="video" type="button" role="tab" aria-selected="true" aria-controls="playground-video-panel">
+              <span class="playground-tab-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+              </span>
+              <span><strong>视频生成</strong><small>pi-H3 快速出片</small></span>
+            </button>
+            <button class="playground-tab" id="playground-tab-tts" data-playground-tab="tts" type="button" role="tab" aria-selected="false" aria-controls="playground-tts-panel">
+              <span class="playground-tab-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+              </span>
+              <span><strong>语音合成</strong><small>音色库 声音克隆 参数试听</small></span>
+            </button>
+            <button class="playground-tab" id="playground-tab-image" data-playground-tab="image" type="button" role="tab" aria-selected="false" aria-controls="playground-image-panel">
+              <span class="playground-tab-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
+              </span>
+              <span><strong>文生图</strong><small>Qwen Image 本地出图</small></span>
+            </button>
+            <button class="playground-tab" id="playground-tab-svg" data-playground-tab="svg" type="button" role="tab" aria-selected="false" aria-controls="playground-svg-panel">
+              <span class="playground-tab-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 18c2-9 5-13 8-13s6 4 8 13"/><path d="M4 18h16"/><circle cx="8" cy="14" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>
+              </span>
+              <span><strong>SVG 矢量化</strong><small>图片转可编辑矢量</small></span>
+            </button>
+            <button class="playground-tab" id="playground-tab-ocr" data-playground-tab="ocr" type="button" role="tab" aria-selected="false" aria-controls="playground-ocr-panel">
+              <span class="playground-tab-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
+              </span>
+              <span><strong>文字识别</strong><small>本地图片转文字</small></span>
+            </button>
+          </div>
+
+          <div class="playground-panel" id="playground-video-panel" role="tabpanel" aria-labelledby="playground-tab-video" hidden>
+            <div class="media-studio">
+              <section class="card media-workbench">
+                <div class="media-workbench-head">
+                  <div class="card-title-group">
+                    <span class="title-mark title-mark-image" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+                    </span>
+                    <div>
+                      <h2>视频创作台</h2>
+                      <p>166 的 pi-H3 2 步 DWD 预热服务，默认竖屏预览档</p>
+                    </div>
+                  </div>
+                  <div class="tts-service-state" id="video-service-state">
+                    <span class="tts-service-dot" aria-hidden="true"></span>
+                    <span>正在读取服务</span>
+                  </div>
+                </div>
+
+                <form class="media-form" id="video-form">
+                  <label class="field media-prompt-field">
+                    <span class="media-field-head"><strong>镜头描述</strong><span id="video-prompt-count">0 / 2000</span></span>
+                    <textarea id="video-prompt" rows="7" maxlength="2000" required placeholder="描述主体、动作、镜头和光线，例如：雨夜街角，女孩撑伞回头，镜头缓慢推近，电影感"></textarea>
+                  </label>
+                  <div class="media-samples" id="video-samples" aria-label="镜头示例">
+                    <button type="button" data-video-sample="清晨湖边木屋，薄雾流动，镜头缓慢推近，暖色逆光">湖边推镜</button>
+                    <button type="button" data-video-sample="橘猫坐在窗台，午后阳光，尾巴轻摆，浅景深">窗边橘猫</button>
+                    <button type="button" data-video-sample="雨夜霓虹街道，行人撑伞走过，镜头横移，电影感">雨夜街道</button>
+                  </div>
+
+                  <div class="video-refs-block">
+                    <span class="media-field-head"><strong>参考图（可选，最多 4 张）</strong><span id="video-ref-count">0 / 4</span></span>
+                    <label class="video-ref-add" id="video-ref-add">
+                      <input id="video-ref-input" type="file" accept="image/*" multiple hidden>
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
+                      <span>添加首帧、尾帧或参考图</span>
+                    </label>
+                    <div class="video-ref-list" id="video-ref-list"></div>
+                  </div>
+
+                  <div class="media-param-grid">
+                    <label class="field">
+                      <span>画面尺寸</span>
+                      <select id="video-size">
+                        <option value="352x352" data-frames="97">352 × 352 方形预览</option>
+                        <option value="640x352" data-frames="73" selected>640 × 352 16:9 快速</option>
+                        <option value="352x640" data-frames="73">352 × 640 9:16 快速</option>
+                        <option value="512x512" data-frames="73">512 × 512 方形</option>
+                        <option value="768x432" data-frames="73">768 × 432 16:9</option>
+                        <option value="432x768" data-frames="73">432 × 768 9:16</option>
+                        <option value="768x768" data-frames="49">768 × 768 方形</option>
+                        <option value="960x544" data-frames="49">960 × 544 16:9</option>
+                        <option value="544x960" data-frames="49">544 × 960 9:16</option>
+                        <option value="1024x576" data-frames="49">1024 × 576 16:9</option>
+                        <option value="576x1024" data-frames="49">576 × 1024 9:16</option>
+                        <option value="1024x1024" data-frames="25">1024 × 1024 方形</option>
+                        <option value="1280x720" data-frames="25">1280 × 720 16:9</option>
+                        <option value="720x1280" data-frames="25">720 × 1280 9:16</option>
+                        <option value="1312x736" data-frames="25">1312 × 736 16:9 高清</option>
+                        <option value="736x1312" data-frames="25">736 × 1312 9:16 高清</option>
+                        <option value="1344x768" data-frames="25">1344 × 768 16:9 高清</option>
+                        <option value="768x1344" data-frames="25">768 × 1344 9:16 高清</option>
+                        <option value="1536x864" data-frames="25">1536 × 864 16:9 超清</option>
+                        <option value="864x1536" data-frames="25">864 × 1536 9:16 超清</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>帧数</span>
+                      <input id="video-frames" type="number" min="25" max="124" step="1" value="73">
+                      <small id="video-frames-hint">随分辨率自动推荐，可手动调整</small>
+                    </label>
+                  </div>
+
+                  <details class="media-advanced">
+                    <summary>高级参数</summary>
+                    <div class="media-advanced-body">
+                      <label class="field">
+                        <span>音频</span>
+                        <select id="video-audio">
+                          <option value="generate" selected>生成音频</option>
+                          <option value="none">静音</option>
+                        </select>
+                      </label>
+                      <label class="field media-seed-field">
+                        <span>Seed</span>
+                        <div class="tts-seed-row">
+                          <input id="video-seed" type="number" min="0" step="1" placeholder="随机">
+                          <button class="btn btn-secondary btn-xs" id="video-seed-random" type="button">随机</button>
+                        </div>
+                      </label>
+                    </div>
+                  </details>
+
+                  <div class="media-submit-row">
+                    <span class="tts-submit-state" id="video-form-state">描述镜头后即可生成</span>
+                    <button class="btn btn-primary tts-submit" id="video-submit" type="submit">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
+                      生成视频
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <aside class="media-side">
+                <section class="card tts-result-card media-result-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+                      </span>
+                      <div><h2>本次生成</h2><p id="video-result-subtitle">等待提交</p></div>
+                    </div>
+                  </div>
+                  <div class="media-result" id="video-result">
+                    <div class="tts-result-empty">
+                      <span class="tts-result-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+                      </span>
+                      <strong>视频会出现在这里</strong>
+                      <span>pi-H3 2 步用于快速预览，完成后可播放或下载</span>
+                    </div>
+                  </div>
+                </section>
+                <section class="card jobs-card media-history-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                      </span>
+                      <div><h2>生成记录</h2><p>保存在本机，可回放或删除</p></div>
+                    </div>
+                    <button class="btn btn-secondary btn-xs" id="video-job-clear" type="button">清空记录</button>
+                  </div>
+                  <div class="media-history" id="video-job-list" tabindex="0"><p class="empty">正在加载任务</p></div>
+                </section>
+              </aside>
+            </div>
+          </div>
+
+          <div class="playground-panel" id="playground-image-panel" role="tabpanel" aria-labelledby="playground-tab-image" hidden>
+            <div class="media-studio">
+              <section class="card media-workbench">
+                <div class="media-workbench-head">
+                  <div class="card-title-group">
+                    <span class="title-mark title-mark-image" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
+                    </span>
+                    <div>
+                      <h2>图像创作台</h2>
+                      <p>Qwen Image 2.1 在本机推理，画面只留在这台机器</p>
+                    </div>
+                  </div>
+                  <div class="tts-service-state" id="image-service-state">
+                    <span class="tts-service-dot" aria-hidden="true"></span>
+                    <span>正在读取服务</span>
+                  </div>
+                </div>
+
+                <form class="media-form" id="image-form">
+                  <label class="field media-prompt-field">
+                    <span class="media-field-head"><strong>画面描述</strong><span id="image-prompt-count">0 / 4000</span></span>
+                    <textarea id="image-prompt" rows="7" maxlength="4000" required placeholder="描述主体、构图、光线和风格，例如：清晨的湖边木屋，薄雾，暖色逆光，35mm 胶片质感"></textarea>
+                  </label>
+                  <div class="media-samples" id="image-samples" aria-label="画面示例">
+                    <button type="button" data-image-sample="清晨的湖边木屋 薄雾 暖色逆光 35mm 胶片质感">湖边木屋</button>
+                    <button type="button" data-image-sample="一只橘猫坐在窗台 午后阳光 浅景深 生活摄影">窗边橘猫</button>
+                    <button type="button" data-image-sample="未来城市天际线 雨夜 霓虹倒影 电影感广角">雨夜城市</button>
+                    <button type="button" data-image-sample="白色背景的产品静物 柔和棚拍光 极简构图">产品静物</button>
+                  </div>
+
+                  <div class="media-param-grid">
+                    <label class="field">
+                      <span>画面尺寸</span>
+                      <select id="image-size">
+                        <option value="1024x1024" selected>1024 × 1024 方形</option>
+                        <option value="1344x768">1344 × 768 横屏</option>
+                        <option value="768x1344">768 × 1344 竖屏</option>
+                        <option value="1536x1024">1536 × 1024 宽幅</option>
+                        <option value="1024x1536">1024 × 1536 海报</option>
+                        <option value="512x512">512 × 512 快速</option>
+                      </select>
+                    </label>
+                    <label class="field range-field media-step-field">
+                      <span>采样步数 <output id="image-steps-value">25</output></span>
+                      <input id="image-steps" type="range" min="4" max="50" step="1" value="25">
+                      <small>步数越高细节越稳，耗时也越长</small>
+                    </label>
+                  </div>
+
+                  <details class="media-advanced">
+                    <summary>高级参数</summary>
+                    <div class="media-advanced-body">
+                      <label class="field">
+                        <span>负向提示词</span>
+                        <textarea id="image-negative" rows="3" maxlength="2000" placeholder="不想要的内容，例如：文字 水印 低清晰度"></textarea>
+                      </label>
+                      <label class="field media-seed-field">
+                        <span>Seed</span>
+                        <div class="tts-seed-row">
+                          <input id="image-seed" type="number" min="0" step="1" placeholder="随机">
+                          <button class="btn btn-secondary btn-xs" id="image-seed-random" type="button">随机</button>
+                        </div>
+                        <small>固定 Seed 便于复现同一构图</small>
+                      </label>
+                    </div>
+                  </details>
+
+                  <div class="media-submit-row">
+                    <span class="tts-submit-state" id="image-form-state">描述画面后即可生成</span>
+                    <button class="btn btn-primary tts-submit" id="image-submit" type="submit">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
+                      生成图片
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <aside class="media-side">
+                <section class="card tts-result-card media-result-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
+                      </span>
+                      <div><h2>本次生成</h2><p id="image-result-subtitle">等待提交</p></div>
+                    </div>
+                  </div>
+                  <div class="media-result" id="image-result">
+                    <div class="tts-result-empty">
+                      <span class="tts-result-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
+                      </span>
+                      <strong>图片会出现在这里</strong>
+                      <span>完成后可预览、下载或按原参数再生成</span>
+                    </div>
+                  </div>
+                </section>
+                <section class="card jobs-card media-history-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                      </span>
+                      <div><h2>出图记录</h2><p>只显示本机生图任务</p></div>
+                    </div>
+                    <button class="btn btn-secondary btn-xs" id="image-job-clear" type="button">清空记录</button>
+                  </div>
+                  <div class="media-history" id="image-job-list" tabindex="0"><p class="empty">正在加载任务</p></div>
+                </section>
+              </aside>
+            </div>
+          </div>
+
+          <div class="playground-panel" id="playground-tts-panel" role="tabpanel" aria-labelledby="playground-tab-tts" hidden>
+            <div class="tts-studio">
+              <section class="card tts-workbench">
+                <div class="tts-workbench-head">
+                  <div class="card-title-group">
+                    <span class="title-mark title-mark-tts" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                    </span>
+                    <div>
+                      <h2>语音创作台</h2>
+                      <p>选一个内置音色，或上传参考音频克隆声音</p>
+                    </div>
+                  </div>
+                  <div class="tts-service-state" id="tts-service-state">
+                    <span class="tts-service-dot" aria-hidden="true"></span>
+                    <span>正在读取服务</span>
+                  </div>
+                </div>
+
+                <div class="tts-mode-tabs" role="tablist" aria-label="音色来源">
+                  <button class="tts-mode-tab active" id="tts-mode-library" data-tts-mode="library" type="button" role="tab" aria-selected="true" aria-controls="tts-library-panel">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+                    音色库
+                  </button>
+                  <button class="tts-mode-tab" id="tts-mode-clone" data-tts-mode="clone" type="button" role="tab" aria-selected="false" aria-controls="tts-clone-panel">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+                    声音克隆
+                  </button>
+                </div>
+
+                <div class="tts-mode-panel" id="tts-library-panel" role="tabpanel" aria-labelledby="tts-mode-library">
+                  <div class="tts-voice-toolbar">
+                    <label class="tts-search">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+                      <input id="tts-voice-search" type="search" placeholder="搜索音色名称或描述" aria-label="搜索音色">
+                    </label>
+                    <select id="tts-voice-language" aria-label="按语言筛选">
+                      <option value="all">全部语言</option>
+                    </select>
+                    <select id="tts-voice-gender" aria-label="按声线筛选">
+                      <option value="all">全部声线</option>
+                      <option value="f">女声</option>
+                      <option value="m">男声</option>
+                    </select>
+                    <span class="tts-voice-total" id="tts-voice-total">—</span>
+                  </div>
+                  <div class="tts-voice-grid" id="tts-voice-grid">
+                    <p class="empty">正在加载音色</p>
+                  </div>
+                  <div class="tts-voice-more" id="tts-voice-more"></div>
+                  <div class="tts-selected-voice" id="tts-selected-voice" hidden></div>
+                </div>
+
+                <div class="tts-mode-panel" id="tts-clone-panel" role="tabpanel" aria-labelledby="tts-mode-clone" hidden>
+                  <div class="tts-clone-layout">
+                    <div class="tts-clone-entry">
+                      <div class="tts-dropzone" id="tts-dropzone">
+                        <span class="tts-dropzone-icon" aria-hidden="true">
+                          <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+                        </span>
+                        <strong>拖入参考音频</strong>
+                        <span>WAV / FLAC · 建议 5–15 秒 · 不超过 20 MB</span>
+                        <div class="tts-dropzone-actions">
+                          <label class="btn btn-secondary btn-xs" for="tts-clone-input">选择文件</label>
+                          <button class="btn btn-secondary btn-xs" id="tts-record" type="button">
+                            <span class="tts-record-dot" aria-hidden="true"></span>
+                            麦克风录制
+                          </button>
+                        </div>
+                        <div class="tts-record-panel" id="tts-record-panel" hidden>
+                          <div class="tts-record-head">
+                            <span class="tts-record-live"><span class="tts-record-pulse" aria-hidden="true"></span>录音中</span>
+                            <time id="tts-record-time">00:00.0</time>
+                            <span class="tts-record-limit">最长 30 秒</span>
+                          </div>
+                          <canvas class="tts-record-wave" id="tts-record-wave" aria-label="录音实时波形"></canvas>
+                          <div class="tts-record-level" aria-hidden="true"><span id="tts-record-level-fill"></span></div>
+                        </div>
+                        <input id="tts-clone-input" type="file" accept=".wav,.flac,audio/wav,audio/flac" hidden>
+                      </div>
+                      <div class="tts-clone-preview" id="tts-clone-preview" hidden>
+                        <audio id="tts-clone-audio" controls preload="metadata"></audio>
+                        <div class="tts-clone-meta">
+                          <label class="field">
+                            <span>音色名称</span>
+                            <input id="tts-clone-name" maxlength="40" placeholder="给这个声音起个名字">
+                          </label>
+                          <div class="tts-clone-actions">
+                            <button class="btn btn-primary btn-sm" id="tts-clone-save" type="button">保存并选用</button>
+                            <button class="btn btn-secondary btn-sm" id="tts-clone-discard" type="button">移除</button>
+                          </div>
+                          <p class="tts-clone-hint" id="tts-clone-hint">参考音频同时决定音色和情绪，请保持干净、单人、无背景音乐。</p>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="tts-saved-clones">
+                      <div class="tts-subhead">
+                        <strong>我的音色</strong>
+                        <span id="tts-clone-count">0 个</span>
+                      </div>
+                      <div class="tts-clone-list" id="tts-clone-list">
+                        <p class="empty">还没有保存的克隆音色</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="card tts-composer-card">
+                <form class="tts-composer" id="job-form">
+                  <input id="job-capability" type="hidden" value="tts.speak">
+                  <label class="field tts-text-field" id="tts-text">
+                    <span class="tts-field-head"><strong>要说的文案</strong><span id="tts-char-count">0 / 2000</span></span>
+                    <textarea id="job-text" maxlength="2000" rows="6" required placeholder="输入要合成的文本，建议用空格断句"></textarea>
+                  </label>
+                  <div class="tts-samples" id="tts-samples" aria-label="文案示例"></div>
+                  <div class="tts-controls">
+                    <label class="field range-field tts-range">
+                      <span>时长倍率 <output id="tts-duration-value">1.0×</output></span>
+                      <input id="tts-duration" type="range" min="0.5" max="2" step="0.05" value="1">
+                      <small>向左更快 向右更慢</small>
+                    </label>
+                    <label class="field tts-seed-field">
+                      <span>Seed</span>
+                      <div class="tts-seed-row">
+                        <input id="job-seed" type="number" min="0" step="1" placeholder="随机">
+                        <button class="btn btn-secondary btn-xs" id="tts-seed-random" type="button">随机</button>
+                      </div>
+                      <small>固定 Seed 便于复现同一结果</small>
+                    </label>
+                  </div>
+                  <div class="tts-submit-row">
+                    <span class="tts-submit-state" id="job-form-state">选择音色后即可生成</span>
+                    <button class="btn btn-primary tts-submit" id="job-submit" type="submit">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                      生成语音
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <aside class="tts-side">
+                <section class="card tts-result-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><path d="M4 14v-4M8 17V7M12 20V4M16 17V7M20 14v-4"/></svg>
+                      </span>
+                      <div><h2>本次生成</h2><p id="tts-result-subtitle">等待提交</p></div>
+                    </div>
+                  </div>
+                  <div class="tts-result" id="tts-result">
+                    <div class="tts-result-empty">
+                      <span class="tts-result-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M4 14v-4M8 17V7M12 20V4M16 17V7M20 14v-4"/></svg>
+                      </span>
+                      <strong>结果会出现在这里</strong>
+                      <span>可试听、下载，也可以固定参数再生成一版</span>
+                    </div>
+                  </div>
+                </section>
+                <section class="card jobs-card tts-history-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                      </span>
+                      <div><h2>生成记录</h2><p>只显示语音任务</p></div>
+                    </div>
+                    <div class="job-head-actions">
+                      <label class="select-wrap">
+                        <span>状态</span>
+                        <select id="job-state-filter">
+                          <option value="all">全部</option>
+                          <option value="running">运行中</option>
+                          <option value="succeeded">已完成</option>
+                          <option value="failed">失败</option>
+                        </select>
+                      </label>
+                      <button class="btn btn-secondary btn-xs" id="job-clear" type="button">清空记录</button>
+                    </div>
+                  </div>
+                  <div class="tts-history-meta"><span class="count-pill" id="job-count">—</span></div>
+                  <div id="job-list" class="job-list" tabindex="0" aria-label="任务记录"><p class="empty">正在加载任务</p></div>
+                </section>
+              </aside>
+            </div>
+          </div>
+
+          <div class="playground-panel" id="playground-svg-panel" role="tabpanel" aria-labelledby="playground-tab-svg" hidden>
+            <div class="media-studio">
+              <section class="card media-workbench">
+                <div class="media-workbench-head">
+                  <div class="card-title-group">
+                    <span class="title-mark title-mark-svg" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24"><path d="M4 18c2-9 5-13 8-13s6 4 8 13"/><path d="M4 18h16"/><circle cx="8" cy="14" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>
+                    </span>
+                    <div>
+                      <h2>SVG 矢量化</h2>
+                      <p>本地 Unlimited SVG 把位图重绘为可编辑矢量图</p>
+                    </div>
+                  </div>
+                  <div class="tts-service-state" id="svg-service-state">
+                    <span class="tts-service-dot" aria-hidden="true"></span>
+                    <span>正在读取服务</span>
+                  </div>
+                </div>
+
+                <div class="media-form">
+                  <div class="media-dropzone" id="svg-dropzone" tabindex="0" role="button" aria-label="上传要矢量化的图片">
+                    <span class="media-dropzone-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+                    </span>
+                    <strong>拖入图片，或点击选择</strong>
+                    <span>PNG / JPG / WEBP · 不超过 20 MB · 建议主体清晰、边缘干净</span>
+                    <label class="btn btn-secondary btn-xs" for="svg-file-input">选择图片</label>
+                    <input id="svg-file-input" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
+                  </div>
+
+                  <div class="media-upload-preview" id="svg-preview" hidden>
+                    <img id="svg-preview-image" alt="待矢量化的图片预览">
+                    <div class="media-upload-meta">
+                      <div><strong id="svg-file-name">—</strong><span id="svg-file-size"></span></div>
+                      <button class="btn btn-secondary btn-xs" id="svg-file-remove" type="button">移除</button>
+                    </div>
+                  </div>
+
+                  <div class="media-param-grid">
+                    <label class="field range-field">
+                      <span>重绘自由度 <output id="svg-temperature-value">0.3</output></span>
+                      <input id="svg-temperature" type="range" min="0" max="1.2" step="0.05" value="0.3">
+                      <small>越高越自由，越低越贴近原图</small>
+                    </label>
+                    <label class="field">
+                      <span>最大 token 数</span>
+                      <input id="svg-max-tokens" type="number" min="100" max="50000" step="100" value="12000">
+                      <small>复杂图片可适当提高</small>
+                    </label>
+                  </div>
+
+                  <div class="media-submit-row">
+                    <span class="tts-submit-state" id="svg-form-state">上传图片后即可矢量化</span>
+                    <button class="btn btn-primary tts-submit" id="svg-submit" type="button" disabled>
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18c2-9 5-13 8-13s6 4 8 13"/><path d="M4 18h16"/></svg>
+                      生成 SVG
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <aside class="media-side">
+                <section class="card tts-result-card media-result-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><path d="M4 18c2-9 5-13 8-13s6 4 8 13"/><path d="M4 18h16"/></svg>
+                      </span>
+                      <div><h2>本次结果</h2><p id="svg-result-subtitle">等待提交</p></div>
+                    </div>
+                  </div>
+                  <div class="media-result" id="svg-result">
+                    <div class="tts-result-empty">
+                      <span class="tts-result-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M4 18c2-9 5-13 8-13s6 4 8 13"/><path d="M4 18h16"/></svg>
+                      </span>
+                      <strong>矢量结果会出现在这里</strong>
+                      <span>可预览、下载 SVG，也可查看任务事件</span>
+                    </div>
+                  </div>
+                </section>
+                <section class="card jobs-card media-history-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                      </span>
+                      <div><h2>矢量化记录</h2><p>只显示本机 SVG 任务</p></div>
+                    </div>
+                    <button class="btn btn-secondary btn-xs" id="svg-job-clear" type="button">清空记录</button>
+                  </div>
+                  <div class="media-history" id="svg-job-list" tabindex="0"><p class="empty">正在加载任务</p></div>
+                </section>
+              </aside>
+            </div>
+          </div>
+
+          <div class="playground-panel" id="playground-ocr-panel" role="tabpanel" aria-labelledby="playground-tab-ocr" hidden>
+            <div class="media-studio">
+              <section class="card media-workbench">
+                <div class="media-workbench-head">
+                  <div class="card-title-group">
+                    <span class="title-mark title-mark-svg" aria-hidden="true">
+                      <svg class="icon" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
+                    </span>
+                    <div>
+                      <h2>文字识别</h2>
+                      <p>本地 OCR 读取图片文字，结果只留在这台机器</p>
+                    </div>
+                  </div>
+                  <div class="tts-service-state" id="ocr-service-state">
+                    <span class="tts-service-dot" aria-hidden="true"></span>
+                    <span>正在读取服务</span>
+                  </div>
+                </div>
+
+                <div class="media-form">
+                  <div class="media-dropzone" id="ocr-dropzone" tabindex="0" role="button" aria-label="上传要识别的图片">
+                    <span class="media-dropzone-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+                    </span>
+                    <strong>拖入图片，或点击选择</strong>
+                    <span>PNG / JPG / WEBP · 不超过 20 MB · 文字越清晰识别越准</span>
+                    <label class="btn btn-secondary btn-xs" for="ocr-file-input">选择图片</label>
+                    <input id="ocr-file-input" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
+                  </div>
+
+                  <div class="media-upload-preview" id="ocr-preview" hidden>
+                    <img id="ocr-preview-image" alt="待识别的图片预览">
+                    <div class="media-upload-meta">
+                      <div><strong id="ocr-file-name">—</strong><span id="ocr-file-size"></span></div>
+                      <button class="btn btn-secondary btn-xs" id="ocr-file-remove" type="button">移除</button>
+                    </div>
+                  </div>
+
+                  <div class="media-param-grid">
+                    <label class="field">
+                      <span>识别方式</span>
+                      <select id="ocr-task">
+                        <option value="plain_ocr">逐字转写</option>
+                        <option value="document_markdown">文档 Markdown</option>
+                        <option value="text_translation">文字翻译</option>
+                        <option value="kie_open">关键信息提取</option>
+                      </select>
+                      <small>按用途选择，默认逐字转写</small>
+                    </label>
+                    <label class="field">
+                      <span>语言</span>
+                      <select id="ocr-language">
+                        <option value="English">English</option>
+                        <option value="Chinese">中文</option>
+                        <option value="Japanese">日本語</option>
+                        <option value="Korean">한국어</option>
+                      </select>
+                      <small>帮助模型按目标语言输出</small>
+                    </label>
+                  </div>
+
+                  <div class="media-submit-row">
+                    <span class="tts-submit-state" id="ocr-form-state">上传图片后即可识别</span>
+                    <button class="btn btn-primary tts-submit" id="ocr-submit" type="button" disabled>
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
+                      识别文字
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <aside class="media-side">
+                <section class="card tts-result-card media-result-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
+                      </span>
+                      <div><h2>识别结果</h2><p id="ocr-result-subtitle">等待提交</p></div>
+                    </div>
+                  </div>
+                  <div class="media-result" id="ocr-result">
+                    <div class="tts-result-empty">
+                      <span class="tts-result-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
+                      </span>
+                      <strong>识别文字会出现在这里</strong>
+                      <span>可复制或下载文本，也可查看任务事件</span>
+                    </div>
+                  </div>
+                </section>
+                <section class="card jobs-card media-history-card">
+                  <div class="card-head">
+                    <div class="card-title-group">
+                      <span class="title-mark" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                      </span>
+                      <div><h2>识别记录</h2><p>只显示本机 OCR 任务</p></div>
+                    </div>
+                    <button class="btn btn-secondary btn-xs" id="ocr-job-clear" type="button">清空记录</button>
+                  </div>
+                  <div class="media-history" id="ocr-job-list" tabindex="0"><p class="empty">正在加载任务</p></div>
+                </section>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <section class="view memory-center-view" id="memory-view" hidden>
+          <div class="memory-screen" id="memory-screen" data-memory-mode="map">
+            <header class="memory-bar">
+              <div class="memory-view-switch" role="tablist" aria-label="记忆视图">
+                <button type="button" class="active" data-memory-view="map" role="tab" aria-selected="true">记忆星图</button>
+                <button type="button" data-memory-view="archive" role="tab" aria-selected="false">记忆档案</button>
+                <button type="button" data-memory-view="evidence" role="tab" aria-selected="false">证据库</button>
+              </div>
+              <div class="memory-global-search">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+                <input id="memory-search" type="search" autocomplete="off" placeholder="搜索全部记忆……" aria-label="搜索全部记忆">
+                <kbd>⌘K</kbd>
+              </div>
+              <div class="memory-top-stats" id="memory-stats" aria-label="记忆统计"></div>
+              <span class="badge memory-connected" id="memory-connection" title="DeepSeek 对话注入 + MCP 工具（DSH / Codex）共用同一份记忆"><span class="memory-live-dot"></span>记忆服务运行中</span>
+              <button class="btn btn-primary btn-sm" id="memory-add" type="button">＋ 新增记忆</button>
+              <button class="btn btn-secondary btn-sm" id="memory-refresh" type="button">刷新</button>
+            </header>
+
+            <section class="memory-map-stage" id="memory-map-stage" aria-label="记忆星图">
+              <div class="memory-map-wrap" id="memory-map-wrap">
+                <canvas id="memory-map" aria-label="记忆关系星图"></canvas>
+                <div class="memory-map-hud">
+                  <span><b id="memory-map-count">0</b> 条记忆 · 全量节点</span>
+                  <span class="memory-map-live"><i></i>FORCE GRAPH</span>
+                </div>
+                <div class="memory-map-legend" aria-label="层级图例">
+                  <span><i class="core"></i>L0 核心</span>
+                  <span><i class="project"></i>L1 项目</span>
+                  <span><i class="experience"></i>L2 经验</span>
+                  <span><i class="episode"></i>L3 情景</span>
+                </div>
+                <div class="memory-map-controls" aria-label="星图操作">
+                  <button type="button" data-map-control="zoom-out" title="缩小">−</button>
+                  <button type="button" data-map-control="zoom-in" title="放大">＋</button>
+                  <button type="button" data-map-control="fit" title="显示全部并居中">全览</button>
+                  <button type="button" data-map-control="settings" id="memory-graph-settings-toggle" title="图谱设置" aria-expanded="false">⚙</button>
+                </div>
+                <div class="memory-graph-settings" id="memory-graph-settings" hidden>
+                  <div class="mgs-head"><strong>图谱设置</strong><button type="button" class="mgs-close" id="memory-graph-settings-close" aria-label="关闭图谱设置">×</button></div>
+                  <label class="mgs-row"><span>斥力</span><input type="range" id="memory-param-repulsion" min="2000" max="20000" step="500"><output id="memory-param-repulsion-value"></output></label>
+                  <label class="mgs-row"><span>连线距离</span><input type="range" id="memory-param-link-distance" min="55" max="180" step="5"><output id="memory-param-link-distance-value"></output></label>
+                  <label class="mgs-row"><span>向心力</span><input type="range" id="memory-param-gravity" min="0" max="0.06" step="0.002"><output id="memory-param-gravity-value"></output></label>
+                  <label class="mgs-row"><span>节点大小</span><input type="range" id="memory-param-node-scale" min="0.6" max="1.6" step="0.05"><output id="memory-param-node-scale-value"></output></label>
+                  <label class="mgs-row" title="标签在相对全览放大到该倍率后显示；1.25 表示放大到 125% 时显示全部标签"><span>标签阈值</span><input type="range" id="memory-param-label-threshold" min="0.4" max="2.5" step="0.05"><output id="memory-param-label-threshold-value"></output></label>
+                  <div class="mgs-actions"><button type="button" id="memory-graph-reset-layout">重置布局</button><button type="button" id="memory-graph-reset-settings">恢复默认</button></div>
+                </div>
+                <div class="memory-map-tip" id="memory-map-tip"></div>
+                <div class="memory-map-empty" id="memory-map-empty" hidden></div>
+                <aside class="memory-map-selected" id="memory-map-selected" hidden></aside>
+                <div class="memory-map-hint">拖拽节点（邻接弹簧联动） · 拖背景平移 · 滚轮缩放 · 放大显示更多标签 · 点击看详情</div>
+              </div>
+            </section>
+
+            <section class="memory-archive-stage" id="memory-archive-stage" hidden>
+              <aside class="memory-directory-pane">
+                <div class="memory-directory-head">
+                  <div><div class="memory-overline">MEMORY WORKSPACE</div><h2>档案目录</h2></div>
+                  <span class="memory-tree-tip" title="类似 Obsidian 的目录树">目录指引</span>
+                </div>
+                <nav id="memory-tree" class="memory-tree" aria-label="记忆目录"></nav>
+                <div class="memory-directory-tools">
+                  <details class="memory-side-details">
+                    <summary>上下文预览</summary>
+                    <div class="memory-preview-row">
+                      <input id="memory-preview-query" placeholder="例如：DGX 集群重启" aria-label="上下文预览问题">
+                      <button class="btn btn-secondary btn-sm" id="memory-preview-run" type="button">预览</button>
+                    </div>
+                    <pre id="memory-preview-output" class="memory-preview-output" hidden></pre>
+                  </details>
+                  <details class="memory-side-details">
+                    <summary>说明 &amp; Harness 接入</summary>
+                    <p class="memory-help-note">只使用「已生效」且未过期的记忆；「待确认」不会影响模型。</p>
+                    <p class="memory-help-note">统一走 MCP 服务 <code>yydata_memory</code>：DSH、Codex 与深度求索共用同一份本地记忆。任务开始调 <code>memory_context</code>，结束调 <code>memory_checkpoint</code>。</p>
+                  </details>
+                  <details class="memory-side-details" id="memory-insight-details">
+                    <summary>自动提炼 · 记忆回执</summary>
+                    <div class="memory-scope-row">
+                      <input id="memory-active-project" placeholder="当前项目，例如 YYDATA" aria-label="当前项目">
+                      <button type="button" class="btn btn-secondary btn-sm" id="memory-active-project-save">绑定</button>
+                    </div>
+                    <p class="memory-help-note" id="memory-insight-summary">…</p>
+                    <div id="memory-conflict-list" class="memory-conflict-list"></div>
+                    <div id="memory-recent-usage" class="memory-recent-usage"></div>
+                  </details>
+                </div>
+              </aside>
+
+              <div class="memory-archive-main">
+                <div class="memory-archive-head">
+                  <div class="memory-breadcrumb" id="memory-breadcrumb" aria-label="当前位置"></div>
+                  <div class="memory-archive-actions">
+                    <select id="memory-status-filter" aria-label="按状态筛选">
+                      <option value="active">已生效</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="memory-archive-body">
+                  <section class="memory-list-pane" id="memory-list-card">
+                    <div class="memory-list-headline">
+                      <h3>记忆列表</h3>
+                      <span id="memory-count-line">读取中…</span>
+                    </div>
+                    <div id="memory-list" class="memory-list"><div class="memory-empty">读取中…</div></div>
+                  </section>
+                  <article class="memory-reader" id="memory-reader" aria-live="polite"></article>
+                </div>
+              </div>
+            </section>
+
+            <section class="memory-evidence-stage" id="memory-evidence-stage" hidden>
+              <div class="memory-evidence-head">
+                <div>
+                  <div class="memory-overline">EVIDENCE LAYER</div>
+                  <h2>证据库</h2>
+                  <p>把 Obsidian Vault 的原始笔记作为只读证据层；不自动变成记忆，先检索证据，再由你决定是否提炼。</p>
+                </div>
+                <span class="memory-evidence-count" id="memory-evidence-count">0 条证据</span>
+              </div>
+              <div class="memory-evidence-import">
+                <input id="memory-evidence-path" placeholder="Obsidian Vault 路径，例如 /path/to/obsidian-vault" aria-label="Obsidian Vault 路径">
+                <button class="btn btn-primary btn-sm" id="memory-evidence-import" type="button">导入 Vault</button>
+                <button class="btn btn-secondary btn-sm" id="memory-evidence-refresh" type="button">刷新</button>
+              </div>
+              <div class="memory-evidence-toolbar">
+                <input id="memory-evidence-search" type="search" placeholder="搜索证据标题 / 正文…" aria-label="搜索证据">
+                <span id="memory-evidence-status" class="memory-evidence-status">尚未导入</span>
+              </div>
+              <div id="memory-evidence-detail" class="memory-evidence-detail-host" aria-live="polite" hidden></div>
+              <div id="memory-evidence-list" class="memory-evidence-list"></div>
+            </section>
+          </div>
+
+          <div class="memory-modal-backdrop" id="memory-form-modal" hidden>
+            <section class="memory-modal" role="dialog" aria-modal="true" aria-labelledby="memory-form-title">
+              <div class="memory-modal-head">
+                <div>
+                  <div class="memory-overline">WRITE MEMORY</div>
+                  <h2 id="memory-form-title">新增记忆</h2>
+                  <p id="memory-form-sub">一句话记清楚；保存后进入记忆库。</p>
+                </div>
+                <button type="button" class="icon-btn" id="memory-form-close" aria-label="关闭">×</button>
+              </div>
+              <form id="memory-form" class="memory-form">
+                <div class="memory-form-row">
+                  <label class="memory-field">层级
+                    <select id="memory-layer">
+                      <option value="core">L0 核心档案</option>
+                      <option value="project">L1 项目记忆</option>
+                      <option value="experience">L2 经验与 SOP</option>
+                      <option value="episode">L3 情景记忆</option>
+                    </select>
+                  </label>
+                  <label class="memory-field">类型
+                    <select id="memory-kind">
+                      <option value="preference">偏好</option>
+                      <option value="rule">规则</option>
+                      <option value="fact">事实</option>
+                      <option value="decision">决定</option>
+                      <option value="procedure">流程</option>
+                      <option value="episode">情景</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="memory-field">作用域
+                  <input id="memory-scope" value="global" placeholder="global / project:YYDATA / topic:dgx">
+                </label>
+                <label class="memory-field">记忆内容
+                  <textarea id="memory-statement" rows="3" maxlength="600" required placeholder="一句话记清楚：结论 / 偏好 / 决策"></textarea>
+                </label>
+                <label class="memory-field">补充细节（可选）
+                  <textarea id="memory-detail" rows="4" maxlength="5000" placeholder="上下文、做法或边界条件"></textarea>
+                </label>
+                <label class="memory-field">来源（可选）
+                  <input id="memory-source" placeholder="chat://… 或 Obsidian 笔记路径">
+                </label>
+                <label class="memory-check"><input id="memory-candidate" type="checkbox"> 先放入「待确认」，不立即生效</label>
+                <div class="memory-form-actions">
+                  <button class="btn btn-primary" id="memory-submit" type="submit">保存记忆</button>
+                  <button class="btn btn-secondary" id="memory-cancel-edit" type="button">取消</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="guard-view" hidden>
+          <div class="page-head guard-head">
+            <div class="page-head-main">
+              <div class="page-head-title">资源守卫</div>
+              <div class="page-head-sub">扫描 CPU 与内存异常进程，只默认选择高置信、可安全结束的候选。</div>
+            </div>
+            <div class="page-toolbar">
+              <span class="badge guard-write-state" id="guard-write-state">读取中</span>
+              <button class="btn btn-secondary" id="guard-scan" type="button">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+                重新扫描
+              </button>
+            </div>
+          </div>
+
+          <div class="guard-scan-state" id="guard-scan-state" hidden></div>
+          <p class="guard-coverage" id="guard-coverage"></p>
+
+          <div class="stats-grid guard-stats">
+            <article class="stat-card guard-stat">
+              <span class="guard-stat-label">CPU 压力</span>
+              <strong id="guard-cpu">—</strong>
+              <small id="guard-cpu-sub">系统负载</small>
+            </article>
+            <article class="stat-card guard-stat">
+              <span class="guard-stat-label">内存占用</span>
+              <strong id="guard-mem">—</strong>
+              <small id="guard-mem-sub">系统内存</small>
+            </article>
+            <article class="stat-card guard-stat">
+              <span class="guard-stat-label">可回收候选</span>
+              <strong id="guard-candidates">—</strong>
+              <small id="guard-candidates-sub">高置信与待确认</small>
+            </article>
+            <article class="stat-card guard-stat guard-stat-accent">
+              <span class="guard-stat-label">预计可释放</span>
+              <strong id="guard-free">—</strong>
+              <small id="guard-free-sub">仅高置信候选</small>
+            </article>
+          </div>
+
+          <section class="card guard-board">
+            <div class="guard-toolbar">
+              <nav class="guard-filters" id="guard-filters" aria-label="进程筛选">
+                <button class="active" data-guard-filter="candidate" type="button">候选</button>
+                <button data-guard-filter="auto_safe" type="button">高置信</button>
+                <button data-guard-filter="review" type="button">待确认</button>
+                <button data-guard-filter="managed" type="button">受管</button>
+                <button data-guard-filter="protected" type="button">受保护</button>
+                <button data-guard-filter="excluded" type="button">已排除</button>
+                <button data-guard-filter="all" type="button">全部</button>
+              </nav>
+              <div class="guard-tools">
+                <button class="btn btn-secondary btn-sm" id="guard-select-safe" type="button">全选候选</button>
+                <label class="search-field guard-search">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg>
+                  <input id="guard-search" type="search" placeholder="搜索进程、命令或 PID" aria-label="搜索进程">
+                  <button class="search-clear" id="guard-search-clear" type="button" aria-label="清除搜索" hidden>×</button>
+                </label>
+                <select class="form-select guard-sort" id="guard-sort" aria-label="排序">
+                  <option value="mem">按内存排序</option>
+                  <option value="cpu">按 CPU 排序</option>
+                  <option value="age">按运行时长排序</option>
+                  <option value="confidence">按置信度排序</option>
+                </select>
+              </div>
+            </div>
+            <div class="guard-list-head">
+              <span>进程</span><span>CPU</span><span>内存</span><span>运行时长</span><span>判定</span><span>操作</span>
+            </div>
+            <div class="guard-list" id="guard-list">
+              <p class="empty">正在扫描本机进程</p>
+            </div>
+            <button class="guard-load-more" id="guard-load-more" type="button" hidden>显示更多进程</button>
+          </section>
+
+          <div class="guard-selection" id="guard-selection" hidden>
+            <div>
+              <strong id="guard-selected-count">0</strong>
+              <span>个候选 · 预计释放 <b id="guard-selected-mb">0 MB</b></span>
+            </div>
+            <div class="guard-selection-actions">
+              <button class="btn btn-secondary btn-sm" id="guard-clear-selection" type="button">清空选择</button>
+              <button class="btn btn-primary btn-sm" id="guard-clean-selected" type="button">清理选中</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="storage-view" hidden>
+          <div class="page-head storage-head">
+            <div class="page-head-main">
+              <div class="page-head-title">空间守卫</div>
+              <div class="page-head-sub">只默认选择可再生的缓存和旧日志；大文件仅发现，清理先进入隔离区。</div>
+            </div>
+            <div class="page-toolbar">
+              <span class="badge storage-write-state" id="storage-write-state">读取中</span>
+              <button class="btn btn-secondary" id="storage-scan" type="button">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+                扫描空间
+              </button>
+            </div>
+          </div>
+
+          <div class="stats-grid storage-stats">
+            <article class="stat-card storage-stat">
+              <span class="storage-stat-label">磁盘剩余</span>
+              <strong id="storage-disk-free">—</strong>
+              <small id="storage-disk-sub">本机磁盘</small>
+            </article>
+            <article class="stat-card storage-stat storage-stat-accent">
+              <span class="storage-stat-label">安全可清理</span>
+              <strong id="storage-safe-size">—</strong>
+              <small id="storage-safe-sub">缓存与旧日志</small>
+            </article>
+            <article class="stat-card storage-stat">
+              <span class="storage-stat-label">待确认</span>
+              <strong id="storage-review-size">—</strong>
+              <small id="storage-review-sub">构建目录与安装包</small>
+            </article>
+            <article class="stat-card storage-stat">
+              <span class="storage-stat-label">大文件</span>
+              <strong id="storage-large-size">—</strong>
+              <small id="storage-large-sub">仅发现</small>
+            </article>
+            <article class="stat-card storage-stat">
+              <span class="storage-stat-label">隔离区</span>
+              <strong id="storage-quarantine-size">—</strong>
+              <small id="storage-quarantine-sub">保留 7 天</small>
+            </article>
+          </div>
+
+          <section class="card storage-board">
+            <div class="storage-toolbar">
+              <nav class="storage-tabs" id="storage-tabs" aria-label="空间守卫分类">
+                <button class="active" data-storage-tab="clean" type="button">智能清理</button>
+                <button data-storage-tab="large" type="button">大文件</button>
+                <button data-storage-tab="quarantine" type="button">隔离区</button>
+                <button data-storage-tab="exclusions" type="button">排除规则</button>
+              </nav>
+              <div class="storage-tools" id="storage-list-tools">
+                <button class="btn btn-secondary btn-sm" id="storage-select-safe" type="button">全选高置信</button>
+                <label class="search-field storage-search">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg>
+                  <input id="storage-search" type="search" placeholder="搜索路径或原因" aria-label="搜索文件">
+                  <button class="search-clear" id="storage-search-clear" type="button" aria-label="清除搜索" hidden>×</button>
+                </label>
+                <select class="form-select storage-sort" id="storage-sort" aria-label="排序">
+                  <option value="size">按占用排序</option>
+                  <option value="age">按闲置时间排序</option>
+                  <option value="path">按路径排序</option>
+                </select>
+              </div>
+            </div>
+            <div class="storage-filters" id="storage-filters" aria-label="候选筛选">
+              <button class="active" data-storage-filter="candidate" type="button">候选</button>
+              <button data-storage-filter="safe" type="button">高置信</button>
+              <button data-storage-filter="review" type="button">待确认</button>
+              <button data-storage-filter="all" type="button">全部</button>
+            </div>
+            <div class="storage-progress" id="storage-progress" hidden>
+              <span class="storage-spin" aria-hidden="true"></span>
+              <span id="storage-progress-text">正在扫描…</span>
+            </div>
+            <div class="storage-list-head">
+              <span>路径</span><span>占用</span><span>闲置</span><span>判定</span><span>操作</span>
+            </div>
+            <div class="storage-list" id="storage-list">
+              <p class="empty">正在读取空间信息</p>
+            </div>
+            <button class="guard-load-more" id="storage-load-more" type="button" hidden>显示更多候选</button>
+          </section>
+
+          <div class="storage-selection" id="storage-selection" hidden>
+            <div>
+              <strong id="storage-selected-count">0</strong>
+              <span>个候选 · 预计释放 <b id="storage-selected-size">0 MB</b></span>
+            </div>
+            <div class="storage-selection-actions">
+              <button class="btn btn-secondary btn-sm" id="storage-clear-selection" type="button">清空选择</button>
+              <button class="btn btn-primary btn-sm" id="storage-clean-selected" type="button">清理选中</button>
+            </div>
+          </div>
+
+          <section class="card storage-board storage-subpanel" id="storage-quarantine-panel" hidden>
+            <div class="storage-subhead">
+              <div><h2>隔离区</h2><p>文件保留 7 天，可恢复到原路径；清空后才会真正释放空间。</p></div>
+            </div>
+            <div class="storage-quarantine-list" id="storage-quarantine-list">
+              <p class="empty">隔离区为空</p>
+            </div>
+          </section>
+
+          <section class="card storage-board storage-subpanel" id="storage-exclusions-panel" hidden>
+            <div class="storage-subhead">
+              <div><h2>排除规则</h2><p>路径或通配符命中后不再进入候选。</p></div>
+            </div>
+            <div class="storage-exclusion-form">
+              <input class="form-input" id="storage-exclusion-pattern" placeholder="路径或通配符，例如 ~/Library/Caches/foo/**" aria-label="排除路径">
+              <input class="form-input" id="storage-exclusion-reason" placeholder="原因（可选）" aria-label="排除原因">
+              <button class="btn btn-primary btn-sm" id="storage-exclusion-add" type="button">添加规则</button>
+            </div>
+            <div class="storage-exclusion-list" id="storage-exclusion-list">
+              <p class="empty">暂无排除规则</p>
+            </div>
+          </section>
+        </section>
+
+        <section class="view" id="usage-view" hidden>
+          <div class="page-head">
+            <div class="page-head-main">
+              <div class="page-head-title">用量管理</div>
+              <div class="page-head-sub">按引擎计数器与网关调用记录统计 token 用量，支持按天估算费用和追溯单次调用。</div>
+            </div>
+          </div>
+
+          <nav class="usage-tabs" id="usage-tabs" aria-label="用量管理分类">
+            <button class="active" data-usage-tab="overview" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2-7 4 14 2-7h4"/></svg>
+              <span>用量概览</span>
+            </button>
+            <button data-usage-tab="cost" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+              <span>费用管理</span>
+            </button>
+            <button data-usage-tab="breakdown" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>
+              <span>模型与引擎</span>
+            </button>
+            <button data-usage-tab="calls" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 3 12 3-8 2 2h4"/></svg>
+              <span>调用明细</span>
+            </button>
+          </nav>
+
+          <div class="usage-pane" data-usage-pane="overview">
+            <section class="card usage-card">
+              <div class="card-head">
+                <div class="card-title-group">
+                  <div>
+                    <h2>引擎用量统计（30 天 · 跨重启持久化）</h2>
+                    <p>每秒采样引擎计数器并按天累计增量，引擎重启后不清零；每 10 秒刷新。</p>
+                  </div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="usage-summary-grid" id="usage-summary"></div>
+              </div>
+            </section>
+            <section class="card usage-card">
+              <div class="card-head">
+                <div class="card-title-group">
+                  <div>
+                    <h2>每日用量趋势（近 30 天）</h2>
+                    <p>按模型筛选输入、输出 token 与请求数。</p>
+                  </div>
+                </div>
+                <select id="usage-model-filter" class="usage-filter-select" aria-label="模型筛选">
+                  <option value="all">全部模型</option>
+                </select>
+              </div>
+              <div class="card-body">
+                <div id="usage-chart" class="usage-chart"></div>
+              </div>
+            </section>
+          </div>
+
+          <div class="usage-pane" data-usage-pane="cost" hidden>
+            <section class="card usage-card">
+              <div class="card-head">
+                <div class="card-title-group">
+                  <div>
+                    <h2>费用管理</h2>
+                    <p>按每日 token 用量 × 单价自动估算费用。</p>
+                  </div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="cost-panel">
+                  <div class="cost-panel-head">
+                    <span class="cost-panel-title">单价设置</span>
+                    <span class="cost-unit-hint">单位：金额 / 百万 token</span>
+                  </div>
+                  <div class="cost-config">
+                    <div class="cost-field">
+                      <label class="cost-field-label" for="cost-currency">币种</label>
+                      <select id="cost-currency" class="form-select">
+                        <option value="CNY">¥ CNY</option>
+                        <option value="USD">$ USD</option>
+                      </select>
+                    </div>
+                    <div class="cost-field">
+                      <label class="cost-field-label" for="cost-input-price">输入单价</label>
+                      <div class="cost-input-wrap">
+                        <input type="number" min="0" step="0.0001" id="cost-input-price" class="form-input" placeholder="0.00">
+                        <span class="cost-input-unit">/ M</span>
+                      </div>
+                    </div>
+                    <div class="cost-field">
+                      <label class="cost-field-label" for="cost-output-price">输出单价</label>
+                      <div class="cost-input-wrap">
+                        <input type="number" min="0" step="0.0001" id="cost-output-price" class="form-input" placeholder="0.00">
+                        <span class="cost-input-unit">/ M</span>
+                      </div>
+                    </div>
+                    <div class="cost-field cost-field-btn">
+                      <button class="btn btn-primary" id="cost-save-btn" type="button">保存单价</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="cost-kpi-grid" id="cost-summary"></div>
+
+                <div class="cost-daily">
+                  <div class="cost-daily-head">
+                    <span class="cost-daily-title">每日费用明细（近 30 天）</span>
+                    <span class="cost-daily-total" id="cost-daily-total"></span>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="data-table usage-table" id="cost-daily-table">
+                      <thead>
+                        <tr>
+                          <th>日期</th>
+                          <th class="cost-num">输入 token</th>
+                          <th class="cost-num">输出 token</th>
+                          <th class="cost-num">总 token</th>
+                          <th class="cost-num">费用</th>
+                        </tr>
+                      </thead>
+                      <tbody></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="usage-pane" data-usage-pane="breakdown" hidden>
+            <section class="card usage-card">
+              <div class="card-head">
+                <div class="card-title-group">
+                  <div>
+                    <h2>按模型用量（近 30 天）</h2>
+                    <p>按模型名聚合，换端口或引擎重启后归属不变。</p>
+                  </div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="model-agg-list" id="usage-model-agg"></div>
+              </div>
+            </section>
+            <section class="card usage-card">
+              <div class="card-head">
+                <div class="card-title-group">
+                  <div>
+                    <h2>引擎明细（今日 / 近 30 天）</h2>
+                    <p>数值按输入 token / 输出 token / 请求数展示。</p>
+                  </div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="table-wrap">
+                  <table class="data-table usage-table" id="usage-engine-table">
+                    <thead>
+                      <tr>
+                        <th>引擎</th>
+                        <th>类型 / 框架</th>
+                        <th>状态</th>
+                        <th>今日 (入/出/请求)</th>
+                        <th>近 30 天 (入/出/请求)</th>
+                        <th>最近采样</th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="usage-pane" data-usage-pane="calls" hidden>
+            <section class="card usage-card">
+              <div class="card-head">
+                <div class="card-title-group">
+                  <div>
+                    <h2>最近 500 条调用明细</h2>
+                    <p>经平台网关转发的推理调用 · TTFT / 输入 / 输出 / 前缀缓存命中 · 每 15 秒刷新。</p>
+                  </div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="calls-scroll">
+                  <table class="data-table usage-table" id="usage-calls-table">
+                    <thead>
+                      <tr>
+                        <th>时间</th>
+                        <th>引擎</th>
+                        <th>模型</th>
+                        <th>TTFT</th>
+                        <th>输入 token</th>
+                        <th>输出 token</th>
+                        <th>缓存命中率</th>
+                        <th>状态</th>
+                        <th>请求IP</th>
+                        <th>客户端</th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="calls-pagination" id="usage-calls-pagination"></div>
+                <p class="usage-calls-footnote">说明：引擎只暴露聚合计数器，单次调用的 TTFT 与缓存命中只能在网关侧观测，因此本表只覆盖经平台网关发起的请求；绕过平台直连引擎的调用仍计入上方按天统计。</p>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="settings-view" hidden>
+          <section class="section-heading">
+            <div>
+              <h2>平台设置</h2>
+              <p>只保留必要选择，其余参数由平台自动推导。</p>
+            </div>
+          </section>
+          <div class="settings-health" id="settings-health">
+            <span class="settings-health-dot" aria-hidden="true"></span>
+            <div><strong>正在读取平台状态</strong><p>请稍候</p></div>
+          </div>
+          <nav class="settings-tabs" id="settings-tabs" aria-label="设置分类">
+            <button class="active" data-settings-tab="overview" type="button">总览</button>
+            <button data-settings-tab="policy" type="button">运行策略</button>
+            <button data-settings-tab="capabilities" type="button">能力</button>
+            <button data-settings-tab="security" type="button">安全与备份</button>
+            <button data-settings-tab="history" type="button">变更记录</button>
+          </nav>
+
+          <section class="settings-panel" id="settings-overview-panel">
+          <section class="ops-home" id="ops-home" aria-label="一键体检与场景切换">
+            <div class="ops-home-head">
+              <div>
+                <div class="ops-overline">YYDATA HEALTH</div>
+                <h2>一键体检 <span class="ops-badge" id="ops-health-badge">检查中…</span></h2>
+                <p id="ops-health-sub">正在检查 sidecar、数据库、磁盘、模型和残留任务…</p>
+              </div>
+              <div class="ops-home-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="ops-health-refresh">重新体检</button>
+                <button type="button" class="btn btn-primary btn-sm" id="ops-repair-all" disabled>一键修复</button>
+              </div>
+            </div>
+            <div class="ops-health-checks" id="ops-health-checks"></div>
+            <div class="ops-scenes-wrap">
+              <div class="ops-scenes-title">场景一键切换 <span id="ops-scene-current" class="ops-scene-current"></span></div>
+              <div class="ops-scenes" id="ops-scenes"></div>
+              <p class="ops-scenes-note" id="ops-scene-note">切换后会立即改模型启停、空闲释放和并发上限。</p>
+            </div>
+          </section>
+            <div class="settings-summary-grid">
+              <article class="card settings-summary-card">
+                <span>运行模式</span>
+                <strong id="settings-mode">—</strong>
+                <p id="settings-mode-hint">—</p>
+              </article>
+              <article class="card settings-summary-card">
+                <span>产物空间</span>
+                <strong id="settings-storage">—</strong>
+                <p id="settings-storage-hint">—</p>
+              </article>
+              <article class="card settings-summary-card">
+                <span>备份状态</span>
+                <strong id="settings-backup">—</strong>
+                <p id="settings-backup-hint">—</p>
+              </article>
+            </div>
+            <section class="card settings-card">
+              <div class="settings-impact">
+                <span class="title-mark" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+                </span>
+                <div><strong>当前策略</strong><p id="settings-impact">—</p></div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="settings-cleanup" type="button">立即清理</button>
+                <button class="btn btn-secondary" id="settings-snapshot-now" type="button">创建备份</button>
+              </div>
+              <details class="settings-advanced">
+                <summary>技术详情</summary>
+                <div class="settings-facts">
+                  <div><span>产物配额</span><strong id="settings-quota">—</strong></div>
+                  <div><span>操作者 Token</span><strong id="settings-token">—</strong></div>
+                  <div><span>数据目录</span><code id="settings-data-dir">—</code></div>
+                </div>
+              </details>
+            </section>
+          </section>
+
+          <section class="settings-panel" id="settings-policy-panel" hidden>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>选择运行策略</h3><p>平台会自动换算保留期、空间和提醒频率。</p></div></div>
+              <div class="settings-presets" id="settings-presets"></div>
+              <div class="settings-switches">
+                <label><span><strong>服务离线提醒</strong><small>服务无法访问时提醒</small></span><input id="settings-alert-service" type="checkbox"></label>
+                <label><span><strong>任务失败提醒</strong><small>生成或识别失败时提醒</small></span><input id="settings-alert-job" type="checkbox"></label>
+                <label><span><strong>磁盘不足提醒</strong><small>空间接近上限时提醒</small></span><input id="settings-alert-disk" type="checkbox"></label>
+              </div>
+              <details class="settings-advanced">
+                <summary>自定义保留时间</summary>
+                <label class="field">
+                  <span>保留天数（1–90，留空跟随策略）</span>
+                  <input id="settings-retention" type="number" min="1" max="90">
+                </label>
+              </details>
+              <p class="settings-impact-line" id="settings-policy-impact">—</p>
+              <div class="form-actions">
+                <button class="btn btn-primary" id="settings-submit" type="button">应用策略</button>
+                <span id="settings-state" class="muted"></span>
+              </div>
+            </section>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>空闲释放</h3><p>本地模型长时间不用时自动释放内存；DeepSeek 走远程，不受影响。</p></div></div>
+              <div class="settings-presets settings-idle-presets" id="settings-idle-presets"></div>
+              <p class="settings-impact-line" id="settings-idle-impact">—</p>
+              <div class="settings-card-head settings-idle-head"><div><h3>本机占用</h3><p>运行中的本地模型和服务，可立即释放。</p></div></div>
+              <div class="idle-target-list" id="settings-idle-targets"><p class="empty">正在加载</p></div>
+            </section>
+          </section>
+
+          <section class="settings-panel" id="settings-security-panel" hidden>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>写操作</h3><p>只读时仍可查看和测试，不会启动新任务。</p></div></div>
+              <label class="settings-inline-field"><span>当前模式</span>
+                <select id="settings-control">
+                  <option value="1">允许写操作</option>
+                  <option value="0">只读</option>
+                </select>
+              </label>
+            </section>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>备份与恢复</h3><p>变更策略前平台会自动备份。</p></div></div>
+              <div class="settings-facts">
+                <div><span>最近备份</span><strong id="settings-snapshot">—</strong></div>
+                <div><span>Token</span><strong id="settings-token-security">—</strong></div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-secondary" id="settings-snapshot-now-security" type="button">创建备份</button>
+                <button class="btn btn-secondary" id="settings-restore-drill" type="button">检查可恢复性</button>
+              </div>
+            </section>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>访问令牌</h3><p>按最小权限签发，可随时撤销；新令牌只显示一次。</p></div></div>
+              <div class="settings-token-form">
+                <input class="form-input" id="settings-token-name" maxlength="80" placeholder="名称，例如 手机只读" aria-label="令牌名称">
+                <select class="form-select" id="settings-token-role" aria-label="令牌角色">
+                  <option value="viewer">只读</option>
+                  <option value="operator">操作员</option>
+                  <option value="admin">管理员</option>
+                </select>
+                <input class="form-input" id="settings-token-days" type="number" min="0" max="3650" value="30" aria-label="有效天数">
+                <button class="btn btn-primary" id="settings-token-create" type="button">签发令牌</button>
+              </div>
+              <div class="settings-token-reveal" id="settings-token-reveal" hidden>
+                <span>请立即复制，刷新后不再显示</span>
+                <code id="settings-token-value"></code>
+                <button class="btn btn-secondary btn-sm" id="settings-token-copy" type="button">复制</button>
+              </div>
+              <div class="settings-token-list" id="settings-token-list"><p class="empty">正在加载令牌</p></div>
+            </section>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>审计导出</h3><p>导出当前筛选范围，默认保留 365 天。</p></div></div>
+              <div class="form-actions">
+                <button class="btn btn-secondary" id="settings-audit-csv" type="button">导出 CSV</button>
+                <button class="btn btn-secondary" id="settings-audit-json" type="button">导出 JSON</button>
+              </div>
+            </section>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>连接诊断</h3><p>检查代理、DGX 上游、队列和最近备份，不返回凭据。</p></div></div>
+              <div class="form-actions">
+                <button class="btn btn-secondary" id="settings-diagnostics-run" type="button">运行诊断</button>
+              </div>
+              <pre class="settings-diagnostics" id="settings-diagnostics" hidden></pre>
+            </section>
+          </section>
+
+          <section class="settings-panel" id="settings-capabilities-panel" hidden>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>能力联动</h3><p>停用会同步影响商店、试玩台和任务入口。</p></div></div>
+              <div class="capability-settings-list" id="settings-capability-list"><p class="empty">正在加载</p></div>
+            </section>
+          </section>
+
+          <section class="settings-panel" id="settings-history-panel" hidden>
+            <section class="card settings-card">
+              <div class="settings-card-head"><div><h3>最近变更</h3><p>可直接撤销，技术差异按需展开。</p></div></div>
+              <div class="settings-history" id="settings-history"><p class="empty">正在加载</p></div>
+            </section>
+          </section>
+        </section>
+
+        <section class="view deepseek-view" id="deepseek-view" hidden>
+          <iframe
+            id="deepseek-frame"
+            src="/deepseek/?embed=1"
+            title="深度求索"
+            allow="microphone; clipboard-write"
+          ></iframe>
+          <aside class="deepseek-memory-receipt" id="deepseek-memory-receipt" hidden>
+            <button type="button" class="deepseek-memory-receipt-toggle" id="deepseek-memory-receipt-toggle" aria-expanded="false" title="显示本轮 DeepSeek 请求注入过哪些长期记忆">记忆回执 <span id="deepseek-memory-receipt-count">0</span></button>
+            <div class="deepseek-memory-receipt-panel" id="deepseek-memory-receipt-panel" hidden></div>
+          </aside>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" tabindex="-1" aria-hidden="true" aria-label="服务详情">
+    <div class="drawer-head">
+      <div>
+        <p class="crumb" id="detail-kind">服务</p>
+        <h2 id="detail-name">—</h2>
+      </div>
+      <button class="icon-btn" id="close-drawer" type="button" aria-label="关闭详情">×</button>
+    </div>
+    <div class="detail-status" id="detail-status"></div>
+    <div class="detail-grid" id="detail-grid"></div>
+    <div class="detail-actions">
+      <button class="btn btn-primary" id="run-probe" type="button">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        测试一次
+      </button>
+      <span id="probe-state"></span>
+    </div>
+    <section class="chart-card" id="detail-chart-card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="title-mark" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>
+          </span>
+          <div><h3>24 小时健康延迟</h3><p>分钟聚合</p></div>
+        </div>
+      </div>
+      <svg id="history-chart" viewBox="0 0 720 220" role="img" aria-label="健康延迟趋势"></svg>
+    </section>
+    <section class="drawer-events">
+      <div class="drawer-section-head">
+        <h3>服务事件</h3>
+      </div>
+      <div id="detail-events" class="event-list"></div>
+    </section>
+  </aside>
+  <dialog class="dgx-dialog dgx-dialog-sm" id="confirm-dialog">
+    <div class="dgx-dialog-head">
+      <h2>确认操作</h2>
+      <button class="icon-btn" id="confirm-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body" id="confirm-message"></div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-secondary" id="confirm-cancel" type="button">取消</button>
+      <button class="btn btn-primary" id="confirm-ok" type="button">确认</button>
+    </div>
+  </dialog>
+  <dialog class="dgx-dialog dgx-dialog-sm" id="dgx-engine-dialog">
+    <form id="dgx-engine-form">
+      <div class="dgx-dialog-head">
+        <h2 id="dgx-engine-title">添加推理引擎</h2>
+        <button class="icon-btn" id="dgx-engine-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="dgx-dialog-body">
+        <label class="field dgx-form-group"><span class="dgx-required">引擎名称</span><input id="dgx-engine-name" placeholder="如：vLLM、Ollama" required></label>
+        <label class="field dgx-form-group"><span class="dgx-required">Docker镜像名</span><input id="dgx-engine-image" placeholder="如：vllm/vllm-openai:latest" required></label>
+        <label class="field dgx-form-group"><span>预置参数</span><input id="dgx-engine-preset" placeholder="如：-p {{port}}:{{port}} --shm-size 16g"></label>
+        <p class="dgx-hint">只放所有模型通用的 Docker 启动参数。GPU 绑定（--gpus device=1）等模型专属参数请写在对应模型实例的「模型专属参数」中，避免多个模型共用引擎时互相冲突。</p>
+        <p class="dgx-form-state" id="dgx-engine-state"></p>
+      </div>
+      <div class="dgx-dialog-foot">
+        <button class="btn btn-secondary" id="dgx-engine-cancel" type="button">取消</button>
+        <button class="btn btn-primary" id="dgx-engine-save" type="submit">确认</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="dgx-dialog" id="dgx-log-dialog">
+    <div class="dgx-dialog-head">
+      <h2 id="dgx-log-title">实例日志</h2>
+      <button class="icon-btn" id="dgx-log-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body">
+      <div class="dgx-log-meta" id="dgx-log-meta"></div>
+      <pre class="dgx-log" id="dgx-log-text">加载中…</pre>
+    </div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-secondary" id="dgx-log-refresh" type="button">刷新</button>
+    </div>
+  </dialog>
+  <dialog class="dgx-dialog" id="dgx-result-dialog">
+    <div class="dgx-dialog-head">
+      <h2 id="dgx-result-title">操作结果</h2>
+      <button class="icon-btn" id="dgx-result-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body" id="dgx-result-body"></div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-primary" id="dgx-result-ok" type="button">关闭</button>
+    </div>
+  </dialog>
+  <dialog class="dgx-dialog" id="dgx-dialog">
+    <form id="dgx-form">
+      <div class="dgx-dialog-head">
+        <h2 id="dgx-dialog-title">添加模型实例</h2>
+        <button class="icon-btn" id="dgx-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="dgx-dialog-body">
+        <div class="dgx-deploy-hero">
+          <span class="dgx-deploy-hero-icon" aria-hidden="true">
+            <svg class="dgx-svg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M12 10v4"/></svg>
+          </span>
+          <div class="dgx-deploy-hero-text">
+            <div class="dgx-deploy-hero-title">选择运行节点</div>
+            <div class="dgx-deploy-hero-sub" id="dgx-run-node-hint">实例将运行在主节点；「模型路径」候选为主节点上的本地模型</div>
+          </div>
+          <div class="dgx-deploy-hero-fields">
+            <label class="dgx-hero-field">
+              <span class="dgx-field-label dgx-required">部署模式</span>
+              <select id="dgx-deploy">
+                <option value="docker">单节点 Docker（单容器，可选择运行节点）</option>
+                <option value="cluster">多节点集群</option>
+              </select>
+            </label>
+            <label class="dgx-hero-field" id="dgx-node-field">
+              <span class="dgx-field-label">运行节点</span>
+              <select id="dgx-node"><option value="0">主节点</option></select>
+            </label>
+          </div>
+        </div>
+
+        <div class="dgx-section-title">基础信息</div>
+        <div class="dgx-form-grid">
+          <label class="field dgx-form-group">
+            <span class="dgx-required">模型名称</span>
+            <input id="dgx-name" placeholder="请输入模型名称" required>
+          </label>
+          <label class="field dgx-form-group">
+            <span class="dgx-required">推理引擎</span>
+            <select id="dgx-engine"></select>
+          </label>
+          <label class="field dgx-form-group">
+            <span class="dgx-required">模型类型</span>
+            <select id="dgx-type">
+              <option value="llm">大语言模型</option>
+              <option value="embedding">向量模型</option>
+              <option value="rerank">重排模型</option>
+              <option value="image">文生图模型</option>
+              <option value="tts">语音合成模型</option>
+              <option value="asr">语音识别模型</option>
+            </select>
+            <span class="dgx-hint">类型决定该模型可通过哪个 OpenAI 兼容端点访问</span>
+          </label>
+          <label class="field dgx-form-group">
+            <span>模型描述</span>
+            <input id="dgx-description" placeholder="请输入描述">
+          </label>
+          <label class="field dgx-form-group">
+            <span>模型文件位置</span>
+            <input id="dgx-path" list="dgx-path-options" placeholder="搜索或输入模型路径，如：/data/models/qwen.gguf">
+            <datalist id="dgx-path-options"></datalist>
+            <span class="dgx-hint">从本地模型列表中选择，或直接输入自定义路径</span>
+          </label>
+          <label class="field dgx-form-group">
+            <span>标签</span>
+            <div class="dgx-tag-wrap">
+              <div class="dgx-tags" id="dgx-tags-list"></div>
+              <input id="dgx-tags" placeholder="输入标签后按回车或逗号添加">
+            </div>
+            <span class="dgx-hint">按回车或逗号添加标签，点击标签可删除</span>
+          </label>
+        </div>
+
+        <div class="dgx-section-title">模型参数</div>
+        <label class="field dgx-form-group">
+          <span>模型专属参数（与引擎预置参数合并）</span>
+          <textarea id="dgx-preset" rows="4" placeholder="如：--gpus device=1 --shm-size 16g"></textarea>
+          <span class="dgx-hint">仅填写本模型特有的 Docker 启动参数（如 GPU 绑定），启动时与引擎预置参数合并；单值参数（--gpus/--shm-size 等）以本处为准，留空则完全使用引擎参数。支持 {{port}} 占位符，启动时自动替换为分配的端口号（从4100起）</span>
+        </label>
+        <label class="field dgx-form-group">
+          <span>模型启动参数（容器内程序参数）</span>
+          <textarea id="dgx-params" rows="9" placeholder="每行写一个参数，支持 {{port}}、{{model_name}} 占位符，# 开头为注释行会被忽略&#10;llama-server -m /models&#10;--host 0.0.0.0&#10;--port {{port}}&#10;--alias {{model_name}}"></textarea>
+        </label>
+
+        <div class="dgx-section-title dgx-section-indent">推理调优</div>
+        <div class="dgx-tune-box">
+          <div class="dgx-tune-grid">
+            <label class="dgx-tune-field"><span class="dgx-tune-label">KV Cache 类型</span><select id="dgx-kv"><option value="">不设置（跟随引擎默认）</option><option value="auto">auto</option><option value="fp8">fp8</option><option value="fp8_e4m3">fp8_e4m3</option><option value="fp8_e5m2">fp8_e5m2</option><option value="nvfp4">nvfp4</option><option value="nvfp4_ds_mla">nvfp4_ds_mla</option><option value="int8">int8</option></select></label>
+            <label class="dgx-tune-field"><span class="dgx-tune-label">KV Cache 显存占比</span><input id="dgx-gpu-mem" type="number" min="0.1" max="1" step="0.01" placeholder="0.90"><span class="dgx-tune-unit">--gpu-memory-utilization</span></label>
+            <label class="dgx-tune-field"><span class="dgx-tune-label">KV Cache 块大小</span><select id="dgx-block"><option value="">不设置</option><option>16</option><option>32</option><option>64</option><option>128</option><option>256</option></select><span class="dgx-tune-unit">--block-size</span></label>
+            <label class="dgx-tune-field"><span class="dgx-tune-label">最大上下文长度</span><input id="dgx-max-len" type="number" min="0" step="1024" placeholder="262144"><span class="dgx-tune-unit">--max-model-len</span></label>
+            <label class="dgx-tune-field"><span class="dgx-tune-label">投机解码方法</span><select id="dgx-spec-method"><option value="">不设置</option><option value="dspark">dspark</option><option value="mtp">mtp</option><option value="qwen3_5_mtp">qwen3_5_mtp</option><option value="eagle3">eagle3</option></select><span class="dgx-tune-unit">--speculative-config.method</span></label>
+            <label class="dgx-tune-field"><span class="dgx-tune-label">投机解码步长（DSpark / MTP k）</span><input id="dgx-spec-tokens" type="number" min="0" step="1" placeholder="6"><span class="dgx-tune-unit">--speculative-config.num_speculative_tokens</span></label>
+            <label class="dgx-tune-field"><span class="dgx-tune-label">张量并行数</span><input id="dgx-tp" type="number" min="1" step="1" placeholder="1"><span class="dgx-tune-unit">--tensor-parallel-size</span></label>
+            <label class="dgx-tune-field"><span class="dgx-tune-label">最大并发序列数</span><input id="dgx-max-seqs" type="number" min="1" step="1" placeholder="256"><span class="dgx-tune-unit">--max-num-seqs</span></label>
+            <label class="dgx-tune-field"><span class="dgx-tune-label">最大批处理 token 数</span><input id="dgx-max-batched" type="number" min="1" step="1" placeholder="8192"><span class="dgx-tune-unit">--max-num-batched-tokens</span></label>
+          </div>
+          <p class="dgx-hint" id="dgx-tune-hint">保存时会自动写入「模型启动参数」并替换同名参数。留空表示不注入该参数。</p>
+        </div>
+
+        <div class="dgx-section-title dgx-section-indent">部署配置</div>
+        <div class="dgx-form-grid">
+          <label class="field dgx-form-group">
+            <span>多模态支持</span>
+            <label class="dgx-check"><input id="dgx-vision" type="checkbox"> 该模型支持图片输入（需要配置 --mmproj 启动参数）</label>
+          </label>
+          <label class="field dgx-form-group">
+            <span>自动重启</span>
+            <label class="dgx-check"><input id="dgx-auto-restart" type="checkbox" checked> 模型失效或 YYDATA 重启后自动拉起该实例（关闭后只标记状态，需人工处理）</label>
+          </label>
+        </div>
+        <div class="dgx-form-grid" id="dgx-cluster-fields" hidden>
+          <label class="field dgx-form-group"><span class="dgx-required">集群启动脚本（主节点本地路径）</span><input id="dgx-cluster-start" placeholder="<安装根>/cluster-scripts/dsv4-flash/start.sh"></label>
+          <label class="field dgx-form-group"><span>集群停止脚本（主节点本地路径）</span><input id="dgx-cluster-stop" placeholder="<安装根>/cluster-scripts/dsv4-flash/stop.sh"></label>
+          <label class="field dgx-form-group"><span>健康检查 URL（内部调度，走 RoCE）</span><input id="dgx-cluster-health" placeholder="http://worker-roce-ip:8188/"></label>
+          <label class="field dgx-form-group"><span>访问地址（用户浏览器可达，可选）</span><input id="dgx-cluster-access" placeholder="http://worker-mgmt-ip:8188"></label>
+        </div>
+        <p class="dgx-hint" id="dgx-cluster-hint" hidden>集群模式通过主节点上的编排脚本经 RoCE 网络 SSH 到 worker 节点拉起分布式推理服务（一键启停整集群）。</p>
+        <p class="dgx-form-state" id="dgx-form-state"></p>
+      </div>
+      <div class="dgx-dialog-foot">
+        <button class="btn btn-secondary" id="dgx-cancel" type="button">取消</button>
+        <button class="btn btn-primary" id="dgx-save" type="submit">确认</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="dgx-dialog dgx-dialog-sm" id="dk-confirm-dialog">
+    <div class="dgx-dialog-head">
+      <h2 id="dk-confirm-title">确认操作</h2>
+      <button class="icon-btn" id="dk-confirm-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body" id="dk-confirm-body"></div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-secondary" id="dk-confirm-cancel" type="button">取消</button>
+      <button class="btn btn-primary" id="dk-confirm-ok" type="button">确认</button>
+    </div>
+  </dialog>
+
+  <dialog class="dgx-dialog dgx-dialog-sm" id="dk-create-dialog">
+    <form id="dk-create-form">
+      <div class="dgx-dialog-head">
+        <h2>新增容器实例</h2>
+        <button class="icon-btn" id="dk-create-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="dgx-dialog-body">
+        <label class="field dgx-form-group dk-span-all">
+          <span class="dgx-required">镜像</span>
+          <input id="dk-c-image" list="dk-image-options" placeholder="如 nginx:latest，可从下拉里选本节点已有镜像" spellcheck="false">
+          <datalist id="dk-image-options"></datalist>
+        </label>
+        <div class="dk-form-grid">
+          <label class="field dgx-form-group">
+            <span>容器名称</span>
+            <input id="dk-c-name" placeholder="留空自动生成" spellcheck="false">
+          </label>
+          <label class="field dgx-form-group">
+            <span>重启策略</span>
+            <select id="dk-c-restart">
+              <option value="">不指定（docker 默认）</option>
+              <option value="always">always</option>
+              <option value="unless-stopped">unless-stopped</option>
+              <option value="on-failure">on-failure</option>
+              <option value="no">no</option>
+            </select>
+          </label>
+          <label class="field dgx-form-group">
+            <span>端口映射</span>
+            <textarea id="dk-c-ports" rows="3" placeholder="每行一个，如 8080:80" spellcheck="false"></textarea>
+          </label>
+          <label class="field dgx-form-group">
+            <span>目录挂载</span>
+            <textarea id="dk-c-volumes" rows="3" placeholder="每行一个，宿主机路径:容器路径[:ro]" spellcheck="false"></textarea>
+          </label>
+          <label class="field dgx-form-group dk-span-all">
+            <span>环境变量</span>
+            <textarea id="dk-c-envs" rows="3" placeholder="每行一个，KEY=VALUE" spellcheck="false"></textarea>
+          </label>
+          <label class="field dgx-form-group dk-span-all">
+            <span>启动命令</span>
+            <input id="dk-c-command" placeholder="追加到镜像之后（可选），如 --help" spellcheck="false">
+          </label>
+          <div class="dk-checks dk-span-all">
+            <label class="dgx-check"><input id="dk-c-gpus" type="checkbox"> 使用 GPU（--gpus all）</label>
+            <label class="dgx-check"><input id="dk-c-privileged" type="checkbox"> 特权模式（--privileged，谨慎使用）</label>
+          </div>
+        </div>
+        <p class="dgx-hint">创建后立即后台启动，可在列表里查看 / 停止 / 删除。</p>
+        <p class="dgx-form-state" id="dk-create-state"></p>
+      </div>
+      <div class="dgx-dialog-foot">
+        <button class="btn btn-secondary" id="dk-create-cancel" type="button">取消</button>
+        <button class="btn btn-primary" id="dk-create-save" type="submit">创建并启动</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dgx-dialog dgx-dialog-sm" id="dk-pull-dialog">
+    <form id="dk-pull-form">
+      <div class="dgx-dialog-head">
+        <h2>拉取镜像</h2>
+        <button class="icon-btn" id="dk-pull-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="dgx-dialog-body">
+        <label class="field dgx-form-group">
+          <span class="dgx-required">镜像名称</span>
+          <input id="dk-pull-image" placeholder="如 nginx:latest 或 registry.example.com/my-app:v1.0" spellcheck="false">
+          <span class="dgx-hint" id="dk-pull-node">目标节点：—</span>
+        </label>
+        <p class="dgx-form-state" id="dk-pull-state"></p>
+      </div>
+      <div class="dgx-dialog-foot">
+        <button class="btn btn-secondary" id="dk-pull-cancel" type="button">取消</button>
+        <button class="btn btn-primary" id="dk-pull-start" type="submit">开始拉取</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dgx-dialog dgx-dialog-sm" id="dk-tags-dialog">
+    <form id="dk-tags-form">
+      <div class="dgx-dialog-head">
+        <h2>编辑 Tag</h2>
+        <button class="icon-btn" id="dk-tags-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="dgx-dialog-body">
+        <div class="dk-tag-head">镜像 ID <code id="dk-tag-image-id"></code></div>
+        <p class="dk-tag-tip">下方为当前镜像的全部标签：直接修改标签即为重命名，点击 × 删除该标签。</p>
+        <div class="dk-tag-list" id="dk-tag-list"></div>
+        <datalist id="dk-repo-options"></datalist>
+        <button class="btn btn-secondary btn-sm dk-tag-add" id="dk-tag-add" type="button">+ 新增标签</button>
+        <p class="dgx-hint" id="dk-tag-summary"></p>
+        <p class="dgx-hint" id="dk-tag-node"></p>
+        <p class="dgx-form-state" id="dk-tags-state"></p>
+      </div>
+      <div class="dgx-dialog-foot">
+        <button class="btn btn-secondary" id="dk-tags-cancel" type="button">取消</button>
+        <button class="btn btn-primary" id="dk-tags-save" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dgx-dialog dgx-dialog-sm" id="dk-detail-dialog">
+    <div class="dgx-dialog-head">
+      <h2 id="dk-detail-title">容器详情</h2>
+      <button class="icon-btn" id="dk-detail-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body" id="dk-detail-body"></div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-primary" id="dk-detail-ok" type="button">关闭</button>
+    </div>
+  </dialog>
+
+  <dialog class="dgx-dialog" id="dk-logs-dialog">
+    <div class="dgx-dialog-head">
+      <h2 id="dk-logs-title">容器日志</h2>
+      <button class="icon-btn" id="dk-logs-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body">
+      <pre class="dgx-log dk-log" id="dk-logs-text">加载中…</pre>
+    </div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-primary" id="dk-logs-ok" type="button">关闭</button>
+    </div>
+  </dialog>
+
+  <dialog class="ns-dialog ns-dialog-wide" id="ns-detail-dialog">
+    <div class="ns-dialog-head">
+      <h2 id="ns-detail-title">节点详情</h2>
+      <button class="icon-btn" id="ns-detail-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="ns-dialog-body" id="ns-detail-body"></div>
+    <div class="ns-dialog-foot"><button class="btn btn-primary" id="ns-detail-ok" type="button">关闭</button></div>
+  </dialog>
+
+  <dialog class="ns-dialog ns-dialog-sm" id="ns-confirm-dialog">
+    <div class="ns-dialog-head">
+      <h2 id="ns-confirm-title">确认操作</h2>
+      <button class="icon-btn" id="ns-confirm-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="ns-dialog-body" id="ns-confirm-body"></div>
+    <div class="ns-dialog-foot">
+      <button class="btn btn-secondary" id="ns-confirm-cancel" type="button">取消</button>
+      <button class="btn btn-primary" id="ns-confirm-ok" type="button">确认</button>
+    </div>
+  </dialog>
+
+  <dialog class="ns-dialog ns-dialog-terminal" id="ns-terminal-dialog">
+    <div class="ns-dialog-head">
+      <h2 id="ns-terminal-title">SSH 终端</h2>
+      <div class="ns-terminal-actions">
+        <span class="ns-terminal-status" id="ns-terminal-status"></span>
+        <button class="icon-btn" id="ns-terminal-close" type="button" aria-label="关闭">×</button>
+      </div>
+    </div>
+    <div class="ns-terminal-body" id="ns-terminal-body"></div>
+  </dialog>
+
+  <aside class="drawer guard-drawer" id="guard-drawer" role="dialog" aria-modal="true" tabindex="-1" aria-hidden="true" aria-label="进程详情">
+    <div class="drawer-head">
+      <div>
+        <p class="crumb">资源守卫</p>
+        <h2 id="guard-detail-title">进程详情</h2>
+      </div>
+      <button class="icon-btn" id="guard-detail-close" type="button" aria-label="关闭进程详情">×</button>
+    </div>
+    <div class="guard-detail-badge" id="guard-detail-badge"></div>
+    <div class="guard-detail-body" id="guard-detail-body"></div>
+    <div class="guard-detail-actions">
+      <button class="btn btn-secondary" id="guard-copy-command" type="button">复制清理命令</button>
+      <button class="btn btn-secondary" id="guard-exclude" type="button">标记误判</button>
+    </div>
+  </aside>
+
+  <dialog class="dgx-dialog dgx-dialog-sm guard-dialog" id="guard-confirm">
+    <div class="dgx-dialog-head">
+      <h2>确认清理</h2>
+      <button class="icon-btn" id="guard-confirm-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body">
+      <div id="guard-confirm-body"></div>
+      <label class="guard-check"><input id="guard-include-children" type="checkbox"> 同时结束子进程</label>
+      <label class="guard-check"><input id="guard-force-kill" type="checkbox"> 5 秒后仍在运行则强制结束</label>
+    </div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-secondary" id="guard-confirm-cancel" type="button">取消</button>
+      <button class="btn btn-primary" id="guard-confirm-ok" type="button">开始清理</button>
+    </div>
+  </dialog>
+
+  <dialog class="dgx-dialog dgx-dialog-sm guard-dialog" id="guard-result-dialog">
+    <div class="dgx-dialog-head">
+      <h2>清理结果</h2>
+      <button class="icon-btn" id="guard-result-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body" id="guard-result-body"></div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-primary" id="guard-result-ok" type="button">关闭</button>
+    </div>
+  </dialog>
+
+  <aside class="drawer storage-drawer" id="storage-drawer" role="dialog" aria-modal="true" tabindex="-1" aria-hidden="true" aria-label="空间候选详情">
+    <div class="drawer-head">
+      <div>
+        <p class="drawer-kicker">空间候选</p>
+        <h2 id="storage-detail-title">文件详情</h2>
+      </div>
+      <button class="icon-btn" id="storage-detail-close" type="button" aria-label="关闭文件详情">×</button>
+    </div>
+    <div class="storage-detail-badge" id="storage-detail-badge"></div>
+    <div class="storage-detail-body" id="storage-detail-body"></div>
+    <div class="storage-detail-actions">
+      <button class="btn btn-secondary" id="storage-copy-path" type="button">复制路径</button>
+      <button class="btn btn-secondary" id="storage-exclude" type="button">排除此路径</button>
+      <button class="btn btn-primary" id="storage-clean-one" type="button">清理</button>
+    </div>
+  </aside>
+
+  <dialog class="dgx-dialog dgx-dialog-sm guard-dialog" id="storage-confirm">
+    <div class="dgx-dialog-head">
+      <h2>确认清理</h2>
+      <button class="icon-btn" id="storage-confirm-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body">
+      <div id="storage-confirm-body"></div>
+      <label class="storage-check">
+        <span>清理方式</span>
+        <select class="form-select" id="storage-clean-mode">
+          <option value="quarantine">移入隔离区（保留 7 天）</option>
+          <option value="delete">永久删除</option>
+        </select>
+      </label>
+    </div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-secondary" id="storage-confirm-cancel" type="button">取消</button>
+      <button class="btn btn-primary" id="storage-confirm-ok" type="button">开始清理</button>
+    </div>
+  </dialog>
+
+  <dialog class="dgx-dialog dgx-dialog-sm guard-dialog" id="storage-result-dialog">
+    <div class="dgx-dialog-head">
+      <h2>清理结果</h2>
+      <button class="icon-btn" id="storage-result-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dgx-dialog-body" id="storage-result-body"></div>
+    <div class="dgx-dialog-foot">
+      <button class="btn btn-primary" id="storage-result-ok" type="button">关闭</button>
+    </div>
+  </dialog>
+
+  <div class="scrim" id="scrim"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/vendor/echarts.min.js"></script>
+  <script src="/i18n-dict.js?v=f5eb9a0930d8"></script>
+  <script src="/i18n.js?v=8bbf751d8d81"></script>
+  <script src="/chart-resilience.js?v=2ac519d86cc2"></script>
+  <script src="/realtime.js?v=6ccca9fb8da5"></script>
+  <script src="/vendor/xterm/xterm.js"></script>
+  <script src="/vendor/xterm/xterm-addon-fit.js"></script>
+  <script src="/node-status-topology.js?v=66a569b2645e"></script>
+  <script src="/node-status.js?v=3c9a484d2b54"></script>
+  <script src="/node-manage.js?v=ab5eff8c1749"></script>
+  <script src="/action-feedback.js?v=519a4097138f"></script>
+  <script src="/storage.js?v=5a79129ddd0b"></script>
+  <script src="/usage.js?v=c242f2710ef0"></script>
+  <script type="module" src="/memory.js?v=e7b2799408b0"></script>
+  <script src="/memory-receipt.js?v=cf62b1794d95"></script>
+  <script src="/ops.js?v=247377d44441"></script>
+  <script src="/guard.js?v=80b86e6f983a"></script>
+  <script src="/preferences.js?v=ef6849c20c52"></script>
+  <script type="module" src="/app.js?v=7bf631a1dd06"></script>
+</body>
+</html>
