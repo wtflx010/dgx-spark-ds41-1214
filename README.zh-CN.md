@@ -168,7 +168,14 @@ cmake --build engine/build -j20
 
 # 2. 前端（spark-tp4-front）
 (cd frontend && cargo build --release)
+
+# 3. Web UI / API 网关（spark-tp4-webui）——第 1 步构建引擎时也会一起编译
+cmake -S engine/webui -B engine/webui/build -DCMAKE_BUILD_TYPE=Release
+cmake --build engine/webui/build -j8
+engine/webui/build/spark_tp4_webui_test
 ```
+
+`web/` 下的浏览器资源由 `python3 tools/embed_web_assets.py` 内嵌进二进制；`shared/ui_contract.json` 是 C++ 与 JS 共用的契约源（`python3 tools/sync_ui_contract.py`）。修改 `web/` 或 `shared/ui_contract.json` 后需重新运行这两个脚本。
 
 ### 5.2 准备集群
 
@@ -213,7 +220,9 @@ engine/            CUDA/C++20 TP=4 引擎
   comm/            200G RDMA 环网 + fleet 配置
   engram/          Engram 哈希表与行存储
   weights/         权重加载器、转换工具
-  webui/           （本仓库不包含）
+  webui/           C++20 Web UI、API 网关与遥测服务（spark-tp4-webui）
+web/               内嵌进 spark-tp4-webui 的浏览器资源
+shared/            C++ webui 与 web/ 共用的 UI contract（ui_contract.json）
 frontend/          Rust HTTP/SSE 前端与会话路由器（spark-tp4-front）
 ref/               参考模型/分词器代码
 assets/            基准图表与数据

@@ -168,7 +168,14 @@ cmake --build engine/build -j20
 
 # 2. Frontend (spark-tp4-front)
 (cd frontend && cargo build --release)
+
+# 3. Web UI / API gateway (spark-tp4-webui) — also built as part of step 1
+cmake -S engine/webui -B engine/webui/build -DCMAKE_BUILD_TYPE=Release
+cmake --build engine/webui/build -j8
+engine/webui/build/spark_tp4_webui_test
 ```
+
+The browser assets in `web/` are embedded into the binary by `python3 tools/embed_web_assets.py`; `shared/ui_contract.json` is the single source for the C++/JS contract (`python3 tools/sync_ui_contract.py`). Re-run both after editing `web/` or `shared/ui_contract.json`.
 
 ### 5.2 Prepare the cluster
 
@@ -213,7 +220,9 @@ engine/            CUDA/C++20 TP=4 engine
   comm/            200G RDMA ring + fleet config
   engram/          Engram hash map and row store
   weights/         weight loader, conversion tools
-  webui/           (not included in this repository)
+  webui/           C++20 Web UI, API gateway & telemetry server (spark-tp4-webui)
+web/               browser assets embedded into spark-tp4-webui
+shared/            UI contract shared by C++ webui and web/ (ui_contract.json)
 frontend/          Rust HTTP/SSE frontend and session router (spark-tp4-front)
 ref/               reference model/tokenizer code
 assets/            benchmark charts and data

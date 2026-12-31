@@ -28,3 +28,6 @@ micro/rdma_lat
 micro/hostmem
 
 .DS_Store
+
+# macOS resource forks
+._*
