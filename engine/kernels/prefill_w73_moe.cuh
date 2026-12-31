@@ -1157,24 +1157,24 @@ inline void ensure_w2_smem() {
 }
 
 inline int w73_w13_mode_env() {
-  const char* v = std::getenv("DSGB10_W73_W13_MODE");
+  const char* v = std::getenv("SPARK_TP4_W73_W13_MODE");
   return (v && *v) ? std::atoi(v) : 0;  // 0: auto (<3,2,0>), 1:<3,2,2>, 2:<2,3,0>, 3:<3,2,0>, 4:<2,3,2>
 }
 
 inline int w73_w2_tmp_bf16_env() {
-  const char* v = std::getenv("DSGB10_W73_W2_TMP_BF16");
+  const char* v = std::getenv("SPARK_TP4_W73_W2_TMP_BF16");
   return (v && *v) ? (std::atoi(v) != 0 ? 1 : 0) : 0;  // Wave 6 Phase N2: strict pure-FP32 default (TmpMode=0)
 }
 
 inline int w73_w2_cold_w_env() {
-  const char* v = std::getenv("DSGB10_W73_W2_COLD_W");
+  const char* v = std::getenv("SPARK_TP4_W73_W2_COLD_W");
   const int x = (v && *v) ? std::atoi(v) : 1;  // default 1 (all cold() on W2 TMA loads, matches ALDRISE COLD_W=2)
   return (x >= 0 && x <= 2) ? x : 1;
 }
 
 inline int choose_band_slices(int M, int rq, bool rs, uint32_t ch_cap, int tmp_mode) {
   static const int l2_pers_env = [] {
-    const char* e = std::getenv("DSGB10_W73_L2_PERSIST");
+    const char* e = std::getenv("SPARK_TP4_W73_L2_PERSIST");
     return (e && *e) ? std::atoi(e) : 1;
   }();
   const uint64_t eb = (tmp_mode == 0) ? 4ull : 2ull;
@@ -1188,7 +1188,7 @@ inline int choose_band_slices(int M, int rq, bool rs, uint32_t ch_cap, int tmp_m
     }
     return true;
   };
-  if (const char* ev = std::getenv("DSGB10_W73_W2_B"); ev && *ev) {
+  if (const char* ev = std::getenv("SPARK_TP4_W73_W2_B"); ev && *ev) {
     const int forced = std::atoi(ev);
     if (forced >= 1 && forced <= 40 &&
         (!rs || 4ull * (uint64_t)rq * (uint64_t)forced * 128ull * 2ull <= (uint64_t)ch_cap)) {
@@ -1244,7 +1244,7 @@ inline void launch_w13_64x192(const MoeWeights& w, int E, const uint8_t* xq, con
 
 inline bool w2_can_persist(size_t part_bytes, int tmp_mode) {
   static const int l2_pers_env = [] {
-    const char* e = std::getenv("DSGB10_W73_L2_PERSIST");
+    const char* e = std::getenv("SPARK_TP4_W73_L2_PERSIST");
     return (e && *e) ? std::atoi(e) : 1;
   }();
   static const int max_persist = [] {
@@ -1323,7 +1323,7 @@ inline void launch_w2(const MoeWeights& w, int E, const uint8_t* hq, const uint8
   // across all 20 k_w2 waves, and dispatch PersistFast (L1-bypass cg/wb, no L2::cache_hint, no discard) when pinned.
   const size_t part_bytes = (size_t)band_slices * (size_t)M * 128u * (tmp_mode == 0 ? sizeof(float) : sizeof(uint16_t));
   static const int pf_env = [] {
-    const char* e = std::getenv("DSGB10_W73_PERSIST_FAST");
+    const char* e = std::getenv("SPARK_TP4_W73_PERSIST_FAST");
     return (e && *e) ? std::atoi(e) : 1;
   }();
   const bool use_pers = manage_persist && w2_can_persist(part_bytes, tmp_mode);

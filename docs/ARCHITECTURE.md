@@ -10,7 +10,7 @@ Related deep dives: [ring.md](ring.md) (RDMA ring), [protocol.md](protocol.md) (
 
 ```
                  ┌──────────────────────────────────────────────┐
- clients/agents  │ dsfront (Rust, axum/tokio)                   │
+ clients/agents  │ spark-tp4-front (Rust, axum/tokio)                   │
   HTTP + SSE ───▶│  • API key auth, CSRF/origin checks          │
                  │  • OpenAI / Anthropic / Responses / SGLang   │
                  │  • tokenizer (--encoding 1214), StreamParser │
@@ -19,7 +19,7 @@ Related deep dives: [ring.md](ring.md) (RDMA ring), [protocol.md](protocol.md) (
                  └───────────────┬──────────────────────────────┘
                                  │ UNIX socket: engine.sock (binary protocol)
                  ┌───────────────▼──────────────────────────────┐
-                 │ dsgb10_rank rank 0 (CUDA 13.5, C++20)        │
+                 │ spark-tp4-rank rank 0 (CUDA 13.5, C++20)        │
                  │  • serve loop, scheduler, P/D policy         │
                  │  • LiveKv, session store, NVMe spill         │
                  │  • ring collectives, weights, kernels        │
@@ -30,22 +30,22 @@ Related deep dives: [ring.md](ring.md) (RDMA ring), [protocol.md](protocol.md) (
                  └──────────────┘ └──────────────┘ └──────────────┘
 ```
 
-- **`dsgb10_rank`** (`engine/`): CUDA 13.5 / C++20 TP=4 inference engine. Rank 0 owns the serve loop and protocol; ranks 1–3 run the same binary as workers. Each rank holds 1/4 of the model's weights and KV cache.
-- **`dsfront`** (`frontend/`): Rust HTTP/SSE server. It terminates client connections, authenticates requests, tokenizes/detokenizes, translates between wire protocols and the engine's binary protocol over `engine.sock`, and keeps the conversation/session table.
-- **`service.sh`** (`engine/server/service.sh`): supervisor on rank 0. It takes the ring lock, starts ranks 1–3 over SSH, runs `dsgb10_rank` and `dsfront`, and restarts failures with bounded backoff.
+- **`spark-tp4-rank`** (`engine/`): CUDA 13.5 / C++20 TP=4 inference engine. Rank 0 owns the serve loop and protocol; ranks 1–3 run the same binary as workers. Each rank holds 1/4 of the model's weights and KV cache.
+- **`spark-tp4-front`** (`frontend/`): Rust HTTP/SSE server. It terminates client connections, authenticates requests, tokenizes/detokenizes, translates between wire protocols and the engine's binary protocol over `engine.sock`, and keeps the conversation/session table.
+- **`service.sh`** (`engine/server/service.sh`): supervisor on rank 0. It takes the ring lock, starts ranks 1–3 over SSH, runs `spark-tp4-rank` and `spark-tp4-front`, and restarts failures with bounded backoff.
 - **Optional sidecars**: ConnectX-7 hairpin daemon (`cx7_tx_tag`), vision encoder (`tools/vision/vision_encoder.py`, `127.0.0.1:18950`).
 
 ---
 
 ## 2. Request path
 
-1. A client sends `POST /v1/chat/completions`, `/v1/messages`, `/v1/responses`, or `/v1/completions` to `dsfront`.
-2. `dsfront` authenticates the API key, validates origin/CSRF on state-changing routes, and tokenizes the prompt. With `--encoding 1214`, template-emitted special markers get their own token spans while literal markers in user text stay plain text.
+1. A client sends `POST /v1/chat/completions`, `/v1/messages`, `/v1/responses`, or `/v1/completions` to `spark-tp4-front`.
+2. `spark-tp4-front` authenticates the API key, validates origin/CSRF on state-changing routes, and tokenizes the prompt. With `--encoding 1214`, template-emitted special markers get their own token spans while literal markers in user text stay plain text.
 3. The prefix planner matches the prompt against live sessions and cached prefixes. Reused KV is skipped; only the new suffix is sent to the engine.
 4. Over `engine.sock`, rank 0 submits a session request (`Submit`) carrying the token ids, slot/session id, sampling parameters, and reuse length.
 5. Rank 0 schedules the work: prefill chunks (possibly interleaved with decode of other sessions under the P/D policy) and speculative decode steps. Each step runs the model layers across all four ranks with ring collectives.
-6. The engine streams token events (`Token`) back to `dsfront`, which encodes them into the client's SSE format (including `thinking`, `tool_use`, usage, and finish reasons). On completion the engine reports `Done` with token counts, cached-token count, and prefill time.
-7. `dsfront` updates its session table and Prometheus counters.
+6. The engine streams token events (`Token`) back to `spark-tp4-front`, which encodes them into the client's SSE format (including `thinking`, `tool_use`, usage, and finish reasons). On completion the engine reports `Done` with token counts, cached-token count, and prefill time.
+7. `spark-tp4-front` updates its session table and Prometheus counters.
 
 The binary protocol is specified in [protocol.md](protocol.md).
 
@@ -69,7 +69,7 @@ The binary protocol is specified in [protocol.md](protocol.md).
 
 Four nodes are cabled in a ring with two 200G ConnectX-7 RoCE ports per node (one toward `rank+1`, one toward `rank-1`). The engine implements its own all-reduce, all-gather, and reduce-scatter collectives on top of verbs.
 
-- **Routing**: `DSGB10_RING_DIRECT` selects per-op direct vs. relay forwarding. With hardware ASIC hairpin (`DSGB10_RING_DIRECT=3`, `DSGB10_RING_RSBAL=1`), two-hop traffic is forwarded by the ConnectX-7 ASIC at 2.30 µs, reaching ~196 Gb/s (98% line rate) without a switch.
+- **Routing**: `SPARK_TP4_RING_DIRECT` selects per-op direct vs. relay forwarding. With hardware ASIC hairpin (`SPARK_TP4_RING_DIRECT=3`, `SPARK_TP4_RING_RSBAL=1`), two-hop traffic is forwarded by the ConnectX-7 ASIC at 2.30 µs, reaching ~196 Gb/s (98% line rate) without a switch.
 - **Fleet config**: `fleet/homelab.conf` is read by both the engine (`engine/comm/fleet.cpp`) and scripts (`engine/server/fleet.sh`): device names, GID index, per-link addresses, SSH targets, file paths.
 - **Reliability**: bounded relay buffers, CQE completion bitmask, watermark gating, bootstrap parity checks, an optional `SCHED_FIFO` proxy, and a regression test (`ring_test race`) for the pipelined reduce-scatter send-buffer hazard.
 - **Ring lock**: only one ring job runs at a time. `service.sh` holds `RING_LOCK` while serving; development jobs borrow the ring through `run4.sh`/`ring.sh` after an idle period and are preempted when a request arrives.
@@ -102,10 +102,10 @@ On the reference cluster this raised head-node `MemAvailable` from ~1.9 GiB to ~
 
 Long prefills would otherwise stall active decode streams. The engine keeps both moving with bounded, exact mechanisms:
 
-- **Bounded speculative yield bursts**: while a long prefill runs, decode streams get bounded bursts of steps (`DSGB10_PF_YIELD_CHUNK`, `DSGB10_PF_YIELD_STEPS`) with speculative drafts kept alive across the pause.
-- **Mid-prefill short admission**: short requests can be admitted between prefill chunks (`DSGB10_PF_YIELD_ADMIT_MAX_TOK=4096`).
-- **Cancelled-prefill prefix preservation**: cancelling a large prefill keeps the already-computed prefix (`DSGB10_CANCEL_KEEP_MIN_TOK=16384`) so a retry resumes warm.
-- **Live policy**: `DSGB10_PD_POLICY_FILE` (`mode=auto|decode|prefill|custom`) can be switched without restarting the engine.
+- **Bounded speculative yield bursts**: while a long prefill runs, decode streams get bounded bursts of steps (`SPARK_TP4_PF_YIELD_CHUNK`, `SPARK_TP4_PF_YIELD_STEPS`) with speculative drafts kept alive across the pause.
+- **Mid-prefill short admission**: short requests can be admitted between prefill chunks (`SPARK_TP4_PF_YIELD_ADMIT_MAX_TOK=4096`).
+- **Cancelled-prefill prefix preservation**: cancelling a large prefill keeps the already-computed prefix (`SPARK_TP4_CANCEL_KEEP_MIN_TOK=16384`) so a retry resumes warm.
+- **Live policy**: `SPARK_TP4_PD_POLICY_FILE` (`mode=auto|decode|prefill|custom`) can be switched without restarting the engine.
 
 ---
 
@@ -114,17 +114,17 @@ Long prefills would otherwise stall active decode streams. The engine keeps both
 - **Slots**: 16 slots × 1,048,576 tokens (`--max-ctx 1048576 --slots 16 --big-slots 16`).
 - **Session state**: compressed KV pages plus ring/window snapshots per session, enabling exact prefix reuse across turns and across sessions.
 - **Spill tier**: sessions spill to local NVMe (`--disk-gib 128`, `--keep-gib 12`) via `io_uring` zero-copy `READ_FIXED`/`WRITE_FIXED` on PCIe 5.0 ×4 drives (14.84 GB/s read, 13.08 GB/s write per drive).
-- **Kept sessions**: on a planned stop/restart/lend, the most recently used sessions (up to `DSGB10_KEEP_GIB`, default 4 GiB) are written to disk and restored on the next start. A new engine binary does not reuse another binary's kept sessions (run ids hash the binary); they come back cold once.
+- **Kept sessions**: on a planned stop/restart/lend, the most recently used sessions (up to `SPARK_TP4_KEEP_GIB`, default 4 GiB) are written to disk and restored on the next start. A new engine binary does not reuse another binary's kept sessions (run ids hash the binary); they come back cold once.
 - **Store guard**: `--store-min-avail-gib` prevents spurious headroom-guard spills under normal pressure.
 
 ---
 
 ## 8. Operations and safety nets
 
-- **Supervision**: `service.sh start|stop|restart|status|forget`. It writes state to `run/state`, logs to `logs/`, rotates logs, and restarts failed ranks or `dsfront` with backoff (`ENGINE_DELAYS`, `FRONT_DELAYS`), giving up after too many failures in a window.
+- **Supervision**: `service.sh start|stop|restart|status|forget`. It writes state to `run/state`, logs to `logs/`, rotates logs, and restarts failed ranks or `spark-tp4-front` with backoff (`ENGINE_DELAYS`, `FRONT_DELAYS`), giving up after too many failures in a window.
 - **Watchdog**: `--step-timeout` (default 45 s) with `hang_diag` records the current stage, arguments, CUDA query state, and prefill hang tags so a hung step produces a diagnosis instead of a silent stall.
-- **Health and metrics**: `dsfront` exposes `GET /health` and `GET /metrics` (Prometheus text format, `dsgb10:` prefix). See [operations.md](operations.md) for series semantics and restart behavior.
-- **Ring borrowing**: development jobs can borrow the ring from an idle service; requests arriving during a borrow are held up to `DSGB10_HOLD_S`, then answered `503` with `Retry-After`.
+- **Health and metrics**: `spark-tp4-front` exposes `GET /health` and `GET /metrics` (Prometheus text format, `spark_tp4:` prefix). See [operations.md](operations.md) for series semantics and restart behavior.
+- **Ring borrowing**: development jobs can borrow the ring from an idle service; requests arriving during a borrow are held up to `SPARK_TP4_HOLD_S`, then answered `503` with `Retry-After`.
 
 ---
 

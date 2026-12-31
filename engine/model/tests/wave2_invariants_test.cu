@@ -7,8 +7,8 @@
 //        inputs + forced candidate-buffer overflow (verifying tie-breaking & k_fallback_overflow).
 //      - Top-2048 bit-exactness (both kmax=2048 direct selection AND layer-20 pool_k=2048 with bkeys)
 //        across realistic high-entropy and 48-word repeating inputs.
-//   2. DSGB10_THINK_EXACT=7 & DSGB10_DSML_EXACT=1 MoE Routing Invariant:
-//      - Verifies router_topk_oea (with DSGB10_OEA=2,24,9 active on normal prose sessions) keeps ALL 6/6
+//   2. SPARK_TP4_THINK_EXACT=7 & SPARK_TP4_DSML_EXACT=1 MoE Routing Invariant:
+//      - Verifies router_topk_oea (with SPARK_TP4_OEA=2,24,9 active on normal prose sessions) keeps ALL 6/6
 //        experts (both idx and wts bit-exact) identical to exact router_topk for <think> rows (persisted
 //        state + inline token 128821 + </think> 128822 transitions) and DSML rows (persisted state +
 //        inline token 128825) across ugly row counts R = {3, 17, 33, 60, 68, 84, 101, 126, 137, 180, 224}.
@@ -346,8 +346,8 @@ static void test_w2_sublinear_1m_indexer_bit_exactness() {
     CUDA_CHECK(cudaDeviceSynchronize());
 
     // Exact linear reference: PF_IDX_PRUNE=0
-    setenv("DSGB10_PF_IDX_PRUNE", "0", 1);
-    unsetenv("DSGB10_PF_IDX_CAND_CAP");
+    setenv("SPARK_TP4_PF_IDX_PRUNE", "0", 1);
+    unsetenv("SPARK_TP4_PF_IDX_CAND_CAP");
     CUDA_CHECK(cudaMemset(d_gh, 0, (size_t)kBatch * 2048 * 4));
     CUDA_CHECK(cudaMemset(d_ref_pos, 0xFF, (size_t)kRows * kKmax512 * 4));
     CUDA_CHECK(cudaMemset(d_ref_key, 0, (size_t)kRows * kKmax512 * 2));
@@ -356,14 +356,14 @@ static void test_w2_sublinear_1m_indexer_bit_exactness() {
     CUDA_CHECK(cudaDeviceSynchronize());
 
     // Sub-linear ReLU-Chord pruner: PF_IDX_PRUNE=2 (force smaller cand_cap on dist==2 to guarantee overflow fallback!)
-    setenv("DSGB10_PF_IDX_PRUNE", "2", 1);
-    if (dist == 2) setenv("DSGB10_PF_IDX_CAND_CAP", "2048", 1);
+    setenv("SPARK_TP4_PF_IDX_PRUNE", "2", 1);
+    if (dist == 2) setenv("SPARK_TP4_PF_IDX_CAND_CAP", "2048", 1);
     CUDA_CHECK(cudaMemset(d_out_pos, 0xFF, (size_t)kRows * kKmax512 * 4));
     CUDA_CHECK(cudaMemset(d_out_key, 0, (size_t)kRows * kKmax512 * 2));
     dsk::index_topk_p(q, d_pos, kRows, kRatio, ik, kN1M, kBatch, d_keys, kN1M, kKmax512, d_out_pos, d_out_key,
                       nullptr, 0, nullptr, nullptr, nullptr, nullptr, d_bkeys);
     CUDA_CHECK(cudaDeviceSynchronize());
-    unsetenv("DSGB10_PF_IDX_CAND_CAP");
+    unsetenv("SPARK_TP4_PF_IDX_CAND_CAP");
 
     CUDA_CHECK(cudaMemcpy(h_ref_pos.data(), d_ref_pos, (size_t)kRows * kKmax512 * 4, cudaMemcpyDeviceToHost));
     CUDA_CHECK(cudaMemcpy(h_ref_key.data(), d_ref_key, (size_t)kRows * kKmax512 * 2, cudaMemcpyDeviceToHost));
@@ -404,13 +404,13 @@ static void test_w2_sublinear_1m_indexer_bit_exactness() {
     CUDA_CHECK(cudaDeviceSynchronize());
 
     // Direct top-2048 (kmax=2048, !bkeys): PF_IDX_PRUNE=0 vs PF_IDX_PRUNE=2
-    setenv("DSGB10_PF_IDX_PRUNE", "0", 1);
+    setenv("SPARK_TP4_PF_IDX_PRUNE", "0", 1);
     CUDA_CHECK(cudaMemset(d_gh, 0, (size_t)kBatch * 2048 * 4));
     dsk::index_topk_p(q, d_pos, kRows2k, kRatio, ik, kN1M, kBatch, d_keys, kN1M, kKmax2048, d_ref_pos, d_ref_key,
                       nullptr, 0, nullptr, nullptr, nullptr, d_gh, d_bkeys);
     CUDA_CHECK(cudaDeviceSynchronize());
 
-    setenv("DSGB10_PF_IDX_PRUNE", "2", 1);
+    setenv("SPARK_TP4_PF_IDX_PRUNE", "2", 1);
     CUDA_CHECK(cudaMemset(d_gh, 0, (size_t)kBatch * 2048 * 4));
     dsk::index_topk_p(q, d_pos, kRows2k, kRatio, ik, kN1M, kBatch, d_keys, kN1M, kKmax2048, d_out_pos, d_out_key,
                       nullptr, 0, nullptr, nullptr, nullptr, d_gh, d_bkeys);
@@ -436,13 +436,13 @@ static void test_w2_sublinear_1m_indexer_bit_exactness() {
     }
 
     // Layer-20 pool top-2048 (kmax=512 + pool_k=2048 with bkeys): PF_IDX_PRUNE=0 vs PF_IDX_PRUNE=2
-    setenv("DSGB10_PF_IDX_PRUNE", "0", 1);
+    setenv("SPARK_TP4_PF_IDX_PRUNE", "0", 1);
     CUDA_CHECK(cudaMemset(d_gh, 0, (size_t)kBatch * 2048 * 4));
     dsk::index_topk_p(q, d_pos, kRows2k, kRatio, ik, kN1M, kBatch, d_keys, kN1M, kKmax512, d_ref_pos, d_ref_key,
                       d_bkeys, kKmax2048, d_ref_ppos, d_ref_pkey, nullptr, d_gh, nullptr);
     CUDA_CHECK(cudaDeviceSynchronize());
 
-    setenv("DSGB10_PF_IDX_PRUNE", "2", 1);
+    setenv("SPARK_TP4_PF_IDX_PRUNE", "2", 1);
     CUDA_CHECK(cudaMemset(d_gh, 0, (size_t)kBatch * 2048 * 4));
     dsk::index_topk_p(q, d_pos, kRows2k, kRatio, ik, kN1M, kBatch, d_keys, kN1M, kKmax512, d_out_pos, d_out_key,
                       d_bkeys, kKmax2048, d_out_ppos, d_out_pkey, nullptr, d_gh, nullptr);
@@ -465,7 +465,7 @@ static void test_w2_sublinear_1m_indexer_bit_exactness() {
     expect(diffs_2048 == 0 && causal_2048 == 0 && pool_diffs == 0, msg);
   }
 
-  unsetenv("DSGB10_PF_IDX_PRUNE");
+  unsetenv("SPARK_TP4_PF_IDX_PRUNE");
   CUDA_CHECK(cudaFree(d_k));
   CUDA_CHECK(cudaFree(d_ksc));
   CUDA_CHECK(cudaFree(d_q));
@@ -486,11 +486,11 @@ static void test_w2_sublinear_1m_indexer_bit_exactness() {
 }
 
 // =================================================================================================
-// 2. DSGB10_THINK_EXACT=7 & DSGB10_DSML_EXACT=1 MoE Routing Invariant
+// 2. SPARK_TP4_THINK_EXACT=7 & SPARK_TP4_DSML_EXACT=1 MoE Routing Invariant
 // =================================================================================================
 
 static void test_w2_think_exact_and_dsml_moe_routing() {
-  std::printf("[2/5] DSGB10_THINK_EXACT=7 & DSGB10_DSML_EXACT=1 MoE Routing Invariant (R = 3..224, OEA=2,24,9)...\n");
+  std::printf("[2/5] SPARK_TP4_THINK_EXACT=7 & SPARK_TP4_DSML_EXACT=1 MoE Routing Invariant (R = 3..224, OEA=2,24,9)...\n");
 
   constexpr int kE = model::kExperts;  // 384
   constexpr int kTopK = model::kTopK;  // 6
@@ -524,11 +524,11 @@ static void test_w2_think_exact_and_dsml_moe_routing() {
   for (int e = 0; e < kE; ++e) h_bias[e] = next_f32(-0.15f, 0.15f);
   CUDA_CHECK(cudaMemcpy(d_bias, h_bias.data(), (size_t)kE * sizeof(float), cudaMemcpyHostToDevice));
 
-  const char* wide_maxr_env = std::getenv("DSGB10_THINK_EXACT_WIDE_MAXR");
-  std::printf("  (env: DSGB10_THINK_EXACT=%s, DSGB10_DSML_EXACT=%s, DSGB10_OEA=%s, DSGB10_THINK_EXACT_WIDE_MAXR=%s)\n",
-              std::getenv("DSGB10_THINK_EXACT") ? std::getenv("DSGB10_THINK_EXACT") : "<unset>",
-              std::getenv("DSGB10_DSML_EXACT") ? std::getenv("DSGB10_DSML_EXACT") : "<unset>",
-              std::getenv("DSGB10_OEA") ? std::getenv("DSGB10_OEA") : "<unset>",
+  const char* wide_maxr_env = std::getenv("SPARK_TP4_THINK_EXACT_WIDE_MAXR");
+  std::printf("  (env: SPARK_TP4_THINK_EXACT=%s, SPARK_TP4_DSML_EXACT=%s, SPARK_TP4_OEA=%s, SPARK_TP4_THINK_EXACT_WIDE_MAXR=%s)\n",
+              std::getenv("SPARK_TP4_THINK_EXACT") ? std::getenv("SPARK_TP4_THINK_EXACT") : "<unset>",
+              std::getenv("SPARK_TP4_DSML_EXACT") ? std::getenv("SPARK_TP4_DSML_EXACT") : "<unset>",
+              std::getenv("SPARK_TP4_OEA") ? std::getenv("SPARK_TP4_OEA") : "<unset>",
               wide_maxr_env ? wide_maxr_env : "<unset (default 128 in norm_router.cu!)>");
 
   int oea_prose_rerouted_total = 0;
@@ -614,7 +614,7 @@ static void test_w2_think_exact_and_dsml_moe_routing() {
 
     // Exact reference: router_topk
     dsk::router_topk(d_logits, d_bias, R, kE, d_ref_idx, d_ref_wts, kScale, 0);
-    // OEA router under DSGB10_OEA=2,24,9 + DSGB10_THINK_EXACT=7 + DSGB10_DSML_EXACT=1
+    // OEA router under SPARK_TP4_OEA=2,24,9 + SPARK_TP4_THINK_EXACT=7 + SPARK_TP4_DSML_EXACT=1
     dsk::router_topk_oea(d_logits, d_bias, R, kE, d_oea_idx, d_oea_wts, kScale, 2, 24, 0,
                          d_sess, d_rows, d_tok, d_pos, d_slot, d_state, kMaxUnits);
     CUDA_CHECK(cudaDeviceSynchronize());
@@ -655,7 +655,7 @@ static void test_w2_think_exact_and_dsml_moe_routing() {
     if (think_bad > 0 && R > 128) {
       std::fprintf(stderr,
                    "    [COUNTEREXAMPLE] R=%d > 128: norm_router.cu think_wide_maxr defaults to 128 when "
-                   "DSGB10_THINK_EXACT_WIDE_MAXR is unset, silently disabling <think> 6/6 exactness!\n",
+                   "SPARK_TP4_THINK_EXACT_WIDE_MAXR is unset, silently disabling <think> 6/6 exactness!\n",
                    R);
     }
   }
@@ -1782,10 +1782,10 @@ static void test_w2_zero_war_race_and_pdl_stress() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  // Default Wave 2 production flags (do NOT override caller env or DSGB10_THINK_EXACT_WIDE_MAXR!)
-  setenv("DSGB10_THINK_EXACT", "7", 0);
-  setenv("DSGB10_DSML_EXACT", "1", 0);
-  setenv("DSGB10_OEA", "2,24,9", 0);
+  // Default Wave 2 production flags (do NOT override caller env or SPARK_TP4_THINK_EXACT_WIDE_MAXR!)
+  setenv("SPARK_TP4_THINK_EXACT", "7", 0);
+  setenv("SPARK_TP4_DSML_EXACT", "1", 0);
+  setenv("SPARK_TP4_OEA", "2,24,9", 0);
 
   bool only_sanitizer_stress = false;
   for (int i = 1; i < argc; ++i) {

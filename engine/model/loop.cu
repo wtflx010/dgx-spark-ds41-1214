@@ -593,9 +593,9 @@ bool load(State& st, const char* dir, int rank, int tp_size) {
   if (json_find_number(lj, "lora_scale", &dv)) st.lora_scale = (float)dv;
   if (json_find_bool(lj, "delta_rms_match", &bv)) st.delta_rms_match = bv;
 
-  st.zero_mode = getenv("DSGB10_LOOP_ZERO") && atoi(getenv("DSGB10_LOOP_ZERO")) != 0;
-  st.anchor_only = getenv("DSGB10_LOOP_ANCHOR_ONLY") && atoi(getenv("DSGB10_LOOP_ANCHOR_ONLY")) != 0;
-  st.cd_omega = getenv("DSGB10_LOOP_CD_OMEGA") ? (float)atof(getenv("DSGB10_LOOP_CD_OMEGA")) : 0.0f;
+  st.zero_mode = getenv("SPARK_TP4_LOOP_ZERO") && atoi(getenv("SPARK_TP4_LOOP_ZERO")) != 0;
+  st.anchor_only = getenv("SPARK_TP4_LOOP_ANCHOR_ONLY") && atoi(getenv("SPARK_TP4_LOOP_ANCHOR_ONLY")) != 0;
+  st.cd_omega = getenv("SPARK_TP4_LOOP_CD_OMEGA") ? (float)atof(getenv("SPARK_TP4_LOOP_CD_OMEGA")) : 0.0f;
 
   if (st.trained_passes < 2 || st.trained_passes > kMaxTrainedPasses)
     die("loop: unsupported passes=%d", st.trained_passes);

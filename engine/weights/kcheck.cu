@@ -7,7 +7,7 @@
 //   2. runs the kernels' GEMVs straight on the file's tensors and checks their outputs against the
 //      reference outputs with test_kernels' criteria.
 //
-//   dsw_kcheck FILE [REFDIR, default ~/dsgb10-data/kerneltests]
+//   dsw_kcheck FILE [REFDIR, default ~/spark_tp4-data/kerneltests]
 #include <cuda_runtime.h>
 
 #include <cmath>
@@ -189,7 +189,7 @@ void gemv_fp8_check(const char* ref, const DeviceTensor& W, const DeviceTensor& 
 
 int main(int argc, char** argv) {
   if (argc < 2) die("usage: dsw_kcheck FILE [REFDIR]");
-  g_dir = argc > 2 ? argv[2] : std::string(getenv("HOME")) + "/dsgb10-data/kerneltests";
+  g_dir = argc > 2 ? argv[2] : std::string(getenv("HOME")) + "/spark_tp4-data/kerneltests";
   CUDA_CHECK(cudaSetDevice(0));
   CUDA_CHECK(cudaFree(nullptr));
   WeightFile wf(argv[1]);

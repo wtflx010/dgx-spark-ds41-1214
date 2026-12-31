@@ -800,7 +800,7 @@ void launch_boundary_np(const HcBoundary& a, int rows, int pfd, cudaStream_t s) 
 template <int R, int S_OVR = 0>
 void launch_boundary(const HcBoundary& a, int rows, int pfd, cudaStream_t s) {
   static const int np = [] {
-    const char* e = std::getenv("DSGB10_PF_MHC_PARTS");
+    const char* e = std::getenv("SPARK_TP4_PF_MHC_PARTS");
     int v = e ? std::atoi(e) : 3;
     if (v < 1 || v > 3) v = 3;
     return v;
@@ -1153,7 +1153,7 @@ void launch_r4_smem_np(const HcBoundary& a, int rows, cudaStream_t s) {
 
 void launch_r4_smem(const HcBoundary& a, int rows, cudaStream_t s) {
   static const int np = [] {
-    const char* e = std::getenv("DSGB10_PF_MHC_PARTS");
+    const char* e = std::getenv("SPARK_TP4_PF_MHC_PARTS");
     int v = e ? std::atoi(e) : 3;
     if (v < 1 || v > 3) v = 3;
     return v;
@@ -1188,7 +1188,7 @@ void launch_bsplit_np(const HcBoundary& a, int rows, cudaStream_t s) {
 template <int R>
 void launch_bsplit(const HcBoundary& a, int rows, cudaStream_t s) {
   static const int np = [] {
-    const char* e = std::getenv("DSGB10_PF_MHC_PARTS");
+    const char* e = std::getenv("SPARK_TP4_PF_MHC_PARTS");
     int v = e ? std::atoi(e) : 3;
     if (v < 1 || v > 3) v = 3;
     return v;
@@ -1218,7 +1218,7 @@ void hc_boundary_p(const HcBoundary& a, int rows, cudaStream_t s) {
       (a.fn_parts && (!a.scale || !a.base || !a.pre_out || !a.post_out || !a.comb_out)) || ((a.xq || a.xq4) && !a.norm_w))
     die("hc_boundary_p: bad arguments (rows %d)", rows);
   if (g_split_max > 0 && rows <= g_split_max) {  // the split kernel: rows per CTA by the chunk's rows
-    static const int env_bsr = std::getenv("DSGB10_PF_MHC_BSPLIT_R") ? std::atoi(std::getenv("DSGB10_PF_MHC_BSPLIT_R")) : 0;
+    static const int env_bsr = std::getenv("SPARK_TP4_PF_MHC_BSPLIT_R") ? std::atoi(std::getenv("SPARK_TP4_PF_MHC_BSPLIT_R")) : 0;
     const int r = env_bsr ? env_bsr : (g_split_rows ? g_split_rows : rows <= 128 ? 2 : rows <= 256 ? 8 : 16);
     if (r == 2) launch_bsplit<2>(a, rows, s);
     else if (r == 4) launch_bsplit<4>(a, rows, s);
@@ -1226,12 +1226,12 @@ void hc_boundary_p(const HcBoundary& a, int rows, cudaStream_t s) {
     else launch_bsplit<16>(a, rows, s);
     return;
   }
-  static const int env_w13_r4 = std::getenv("DSGB10_PF_MHC_R4") ? std::atoi(std::getenv("DSGB10_PF_MHC_R4")) : 1;
+  static const int env_w13_r4 = std::getenv("SPARK_TP4_PF_MHC_R4") ? std::atoi(std::getenv("SPARK_TP4_PF_MHC_R4")) : 1;
   if (env_w13_r4 && g_hc_rows == 0 && g_hc_pf < 0 && a.norm_w && rows >= 345) {
     launch_r4_smem(a, rows, s);
     return;
   }
-  static const int env_r = std::getenv("DSGB10_PF_MHC_R") ? std::atoi(std::getenv("DSGB10_PF_MHC_R")) : 0;
+  static const int env_r = std::getenv("SPARK_TP4_PF_MHC_R") ? std::atoi(std::getenv("SPARK_TP4_PF_MHC_R")) : 0;
   // small chunks: CTAs of fewer rows, so that more SMs stream
   const bool by_chunk = g_hc_rows < 0 || (g_hc_rows == 0 && kHcRowsByChunk);
   const int r = env_r ? env_r : (by_chunk ? (rows <= 128 ? 4 : rows <= 768 ? 16 : 32) : g_hc_rows ? g_hc_rows : 32);

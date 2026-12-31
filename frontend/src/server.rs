@@ -73,7 +73,7 @@ pub struct ServerConfig {
 /// requests may need more (--max-body-mb); see docs/vision.md for what a large body costs in memory.
 pub const DEFAULT_MAX_BODY_BYTES: usize = 64 << 20;
 
-/// Monotonic counters for /metrics (`dsgb10:*` Prometheus exposition).
+/// Monotonic counters for /metrics (`spark_tp4:*` Prometheus exposition).
 ///
 /// `CACHED_TOTAL` counts the prompt tokens whose KV was reused, and those sit *inside*
 /// `PROMPT_TOTAL` (see `Done::cached_tokens`): scrapers derive cold prefill as `prompt - cached`,
@@ -124,7 +124,7 @@ pub struct App {
     cancel_keep_min_tok: AtomicUsize,
 }
 
-/// C++ `std::max(0, std::atoi(getenv("DSGB10_CANCEL_KEEP_MIN_TOK")))` parity:
+/// C++ `std::max(0, std::atoi(getenv("SPARK_TP4_CANCEL_KEEP_MIN_TOK")))` parity:
 /// unset defaults to 16384; set parses a leading signed decimal integer (ASCII whitespace
 /// trimmed), clamping negatives and parse failures to 0.
 pub(crate) fn parse_cancel_keep_min_tok(raw: Option<&str>) -> usize {
@@ -203,7 +203,7 @@ impl App {
             counter: AtomicU64::new(0),
             last_engine_epoch: AtomicU64::new(0),
             cancel_keep_min_tok: AtomicUsize::new(parse_cancel_keep_min_tok(
-                std::env::var("DSGB10_CANCEL_KEEP_MIN_TOK").ok().as_deref(),
+                std::env::var("SPARK_TP4_CANCEL_KEEP_MIN_TOK").ok().as_deref(),
             )),
         })
     }
@@ -615,29 +615,29 @@ fn metrics_body(running: u32, waiting: u32) -> String {
     let prompt = PROMPT_TOTAL.load(Ordering::Relaxed);
     let cached = CACHED_TOTAL.load(Ordering::Relaxed);
     let mut body = format!(
-        "# TYPE dsgb10:requests_running gauge\ndsgb10:requests_running {running}\n\
-# TYPE dsgb10:requests_waiting gauge\ndsgb10:requests_waiting {waiting}\n\
-# TYPE dsgb10:generation_tokens_total counter\ndsgb10:generation_tokens_total {gen}\n\
-# TYPE dsgb10:prompt_tokens_total counter\ndsgb10:prompt_tokens_total {prompt}\n\
-# TYPE dsgb10:prompt_tokens_cached_total counter\ndsgb10:prompt_tokens_cached_total {cached}\n\
-# TYPE dsgb10:prompt_cache_hits_total counter\ndsgb10:prompt_cache_hits_total {cached}\n\
-# TYPE dsgb10:prompt_cache_queries_total counter\ndsgb10:prompt_cache_queries_total {prompt}\n\
-# TYPE dsgb10:generation_tokens_running gauge\ndsgb10:generation_tokens_running {}\n\
-# TYPE dsgb10:decode_tokens_per_second gauge\ndsgb10:decode_tokens_per_second {gen_rate:.2}\n\
-# TYPE dsgb10:prefill_tokens_per_second gauge\ndsgb10:prefill_tokens_per_second {prefill_rate:.2}\n",
+        "# TYPE spark_tp4:requests_running gauge\nspark_tp4:requests_running {running}\n\
+# TYPE spark_tp4:requests_waiting gauge\nspark_tp4:requests_waiting {waiting}\n\
+# TYPE spark_tp4:generation_tokens_total counter\nspark_tp4:generation_tokens_total {gen}\n\
+# TYPE spark_tp4:prompt_tokens_total counter\nspark_tp4:prompt_tokens_total {prompt}\n\
+# TYPE spark_tp4:prompt_tokens_cached_total counter\nspark_tp4:prompt_tokens_cached_total {cached}\n\
+# TYPE spark_tp4:prompt_cache_hits_total counter\nspark_tp4:prompt_cache_hits_total {cached}\n\
+# TYPE spark_tp4:prompt_cache_queries_total counter\nspark_tp4:prompt_cache_queries_total {prompt}\n\
+# TYPE spark_tp4:generation_tokens_running gauge\nspark_tp4:generation_tokens_running {}\n\
+# TYPE spark_tp4:decode_tokens_per_second gauge\nspark_tp4:decode_tokens_per_second {gen_rate:.2}\n\
+# TYPE spark_tp4:prefill_tokens_per_second gauge\nspark_tp4:prefill_tokens_per_second {prefill_rate:.2}\n",
         GEN_RUNNING.load(Ordering::Relaxed),
     );
     let count = TTFT_COUNT.load(Ordering::Relaxed);
-    push_histogram(&mut body, "dsgb10:time_to_first_token_seconds", "Time to the first output token.", &SHORT_BOUNDS, &TTFT_BUCKETS, count, TTFT_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
+    push_histogram(&mut body, "spark_tp4:time_to_first_token_seconds", "Time to the first output token.", &SHORT_BOUNDS, &TTFT_BUCKETS, count, TTFT_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
     let count = PREFILL_COUNT.load(Ordering::Relaxed);
-    push_histogram(&mut body, "dsgb10:request_prefill_seconds", "Engine prefill time of a completed request.", &SHORT_BOUNDS, &PREFILL_BUCKETS, count, PREFILL_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
+    push_histogram(&mut body, "spark_tp4:request_prefill_seconds", "Engine prefill time of a completed request.", &SHORT_BOUNDS, &PREFILL_BUCKETS, count, PREFILL_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
     let count = REQ_COUNT.load(Ordering::Relaxed);
-    push_histogram(&mut body, "dsgb10:request_latency_seconds", "End-to-end latency of a completed request.", &LATENCY_BOUNDS, &LATENCY_BUCKETS, count, f64::from_bits(REQ_SUM_BITS.load(Ordering::Relaxed)));
+    push_histogram(&mut body, "spark_tp4:request_latency_seconds", "End-to-end latency of a completed request.", &LATENCY_BOUNDS, &LATENCY_BUCKETS, count, f64::from_bits(REQ_SUM_BITS.load(Ordering::Relaxed)));
     body
 }
 
 /// Load gauges for the pipeline scheduler and Prometheus scrapers
-/// (`dsgb10:requests_running`, `dsgb10:requests_waiting`). Unauthenticated, like /health.
+/// (`spark_tp4:requests_running`, `spark_tp4:requests_waiting`). Unauthenticated, like /health.
 async fn metrics(State(app): State<Arc<App>>) -> Response {
     let (running, waiting) = app.gate.load();
     (StatusCode::OK, [("content-type", "text/plain; version=0.0.4")], metrics_body(running, waiting)).into_response()
@@ -653,35 +653,35 @@ mod metrics_tests {
     fn the_exposition_has_every_series() {
         let body = metrics_body(2, 1);
         let series = [
-            "dsgb10:requests_running 2",
-            "dsgb10:requests_waiting 1",
-            "dsgb10:generation_tokens_total ",
-            "dsgb10:prompt_tokens_total ",
-            "dsgb10:prompt_tokens_cached_total ",
-            "dsgb10:prompt_cache_hits_total ",
-            "dsgb10:prompt_cache_queries_total ",
-            "dsgb10:generation_tokens_running ",
-            "dsgb10:decode_tokens_per_second ",
-            "dsgb10:prefill_tokens_per_second ",
-            "dsgb10:time_to_first_token_seconds_bucket{le=\"0.01\"} ",
-            "dsgb10:time_to_first_token_seconds_sum ",
-            "dsgb10:time_to_first_token_seconds_count ",
-            "dsgb10:request_prefill_seconds_bucket{le=\"0.01\"} ",
-            "dsgb10:request_prefill_seconds_sum ",
-            "dsgb10:request_prefill_seconds_count ",
-            "dsgb10:request_latency_seconds_bucket{le=\"0.1\"} ",
-            "dsgb10:request_latency_seconds_sum ",
-            "dsgb10:request_latency_seconds_count ",
+            "spark_tp4:requests_running 2",
+            "spark_tp4:requests_waiting 1",
+            "spark_tp4:generation_tokens_total ",
+            "spark_tp4:prompt_tokens_total ",
+            "spark_tp4:prompt_tokens_cached_total ",
+            "spark_tp4:prompt_cache_hits_total ",
+            "spark_tp4:prompt_cache_queries_total ",
+            "spark_tp4:generation_tokens_running ",
+            "spark_tp4:decode_tokens_per_second ",
+            "spark_tp4:prefill_tokens_per_second ",
+            "spark_tp4:time_to_first_token_seconds_bucket{le=\"0.01\"} ",
+            "spark_tp4:time_to_first_token_seconds_sum ",
+            "spark_tp4:time_to_first_token_seconds_count ",
+            "spark_tp4:request_prefill_seconds_bucket{le=\"0.01\"} ",
+            "spark_tp4:request_prefill_seconds_sum ",
+            "spark_tp4:request_prefill_seconds_count ",
+            "spark_tp4:request_latency_seconds_bucket{le=\"0.1\"} ",
+            "spark_tp4:request_latency_seconds_sum ",
+            "spark_tp4:request_latency_seconds_count ",
         ];
         for want in series {
             assert!(body.contains(want), "{want} missing from /metrics:\n{body}");
         }
-        let samples: Vec<&str> = body.lines().filter(|l| l.starts_with("dsgb10:")).collect();
+        let samples: Vec<&str> = body.lines().filter(|l| l.starts_with("spark_tp4:")).collect();
         assert!(samples.len() >= series.len(), "/metrics:\n{body}");
         for line in samples {
             let (name, value) = line.rsplit_once(' ').expect("a sample line has a value");
             assert!(value.parse::<f64>().is_ok(), "not a number: {line}");
-            assert!(name.starts_with("dsgb10:"), "unprefixed series: {line}");
+            assert!(name.starts_with("spark_tp4:"), "unprefixed series: {line}");
         }
     }
 }
@@ -691,10 +691,10 @@ fn make_model_json(app: &App, id: &str) -> Value {
     json!({
         "id": id,
         "display_name": id,
-        "description": "DeepSeek-V4.1-Flash on 4x NVIDIA DGX Spark (sparking switchless 200G RDMA ring, 1M ctx, tools, vision, reasoning)",
+        "description": "DeepSeek-V4.1-Flash on 4x NVIDIA DGX Spark (spark-tp4 switchless 200G RDMA ring, 1M ctx, tools, vision, reasoning)",
         "object": "model",
         "created": 1740000000,
-        "owned_by": "sparking",
+        "owned_by": "spark-tp4",
         "root": app.cfg.model_name,
         "max_model_len": max_len,
         "capabilities": {
@@ -1713,7 +1713,7 @@ async fn reap_abandoned(
             let is_existing = app.sessions.lock().unwrap().is_existing(sid, is_images);
             if is_existing {
                 // Engine may have discarded the in-place session (probe_q == 0): abandon + release
-                // so dsfront never retains a stale entry after engine-side eviction.
+                // so spark-tp4-front never retains a stale entry after engine-side eviction.
                 app.sessions.lock().unwrap().abandon(sid);
                 if app.engine.epoch() == submit_epoch {
                     app.engine.release(sid);

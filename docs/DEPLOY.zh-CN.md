@@ -13,9 +13,9 @@
 | 模型 | `DeepSeek-V4.1-Flash-1214` 原生权重（MXFP4 路由专家 + MXFP8 稠密/激活 + BF16/FP32 核心层 + 原生 FP8/FP4 KV） |
 | 精度 | `ENABLE_OEA=0`、`CED_MIN_SKIP=0`、`RELAX=0`，零额外量化、零专家裁剪 |
 | 上下文槽位 | `16 × 1M`（`--max-ctx 1048576 --slots 16 --big-slots 16 --store-min-avail-gib 1.5`） |
-| 本地 NVMe KV 池 | 每机 128 GiB（`--disk-gib 128`），四机 512 GiB，位于 `~/dsgb10/spill` |
-| API 入口 | `http://<rank0-ip>:8888`（默认仅监听 `127.0.0.1`，可用 `DSGB10_ADDR` 增加私网地址） |
-| 可选 | ConnectX-7 硬件 ASIC Hairpin（`DSGB10_RING_DIRECT=3`）；视觉编码器 sidecar（`127.0.0.1:18950`） |
+| 本地 NVMe KV 池 | 每机 128 GiB（`--disk-gib 128`），四机 512 GiB，位于 `~/spark_tp4/spill` |
+| API 入口 | `http://<rank0-ip>:8888`（默认仅监听 `127.0.0.1`，可用 `SPARK_TP4_ADDR` 增加私网地址） |
+| 可选 | ConnectX-7 硬件 ASIC Hairpin（`SPARK_TP4_RING_DIRECT=3`）；视觉编码器 sidecar（`127.0.0.1:18950`） |
 
 > **磁盘提示**：默认会在每台节点分配最多 128 GiB 本地 NVMe 作为持久化 KV 缓存池。可用 `DISK_GIB=<N>` 调整。
 
@@ -34,9 +34,9 @@ df -h ~ /
 检查项：
 1. **免密 SSH**：rank 0 能以 `ssh -o BatchMode=yes` 免密登录 rank 1–3（对应 `fleet.conf` 中的 `RANK<r>_SSH`）。
 2. **磁盘空间**：rank 0 若同时承担下载与转换，需至少 550 GB 空闲；各节点运行文件（权重 + Engram + 128 GiB 溢写）需约 260 GB 空闲。
-3. **CUDA 运行时**：`dsgb10_rank` 静态链接 CUDA Runtime 13.5。
+3. **CUDA 运行时**：`spark-tp4-rank` 静态链接 CUDA Runtime 13.5。
    - 驱动 `>= 620.x`：直接可用。
-   - 驱动 `580.x`（原厂 DGX OS）：在四台节点安装用户态 `cuda-compat-13-5` 到 `~/cuda135/compat`（不替换内核驱动）；启动脚本会自动探测，也可用 `DSGB10_CUDA_LIB` 指定。
+   - 驱动 `580.x`（原厂 DGX OS）：在四台节点安装用户态 `cuda-compat-13-5` 到 `~/cuda135/compat`（不替换内核驱动）；启动脚本会自动探测，也可用 `SPARK_TP4_CUDA_LIB` 指定。
 4. **构建工具（rank 0）**：CUDA Toolkit 13.5、CMake ≥ 3.28、GCC/G++ 13+、`libibverbs-dev`、`liburing-dev`、Rust stable（`cargo` 1.82+）。
 
 ---
@@ -49,7 +49,7 @@ cd ~/dgx-spark-ds41-1214
 
 # 1) 引擎（CUDA 13.5，FULL-LTO）
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" -DDSGB10_LTO=FULL
+  -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" -DSPARK_TP4_LTO=FULL
 cmake --build engine/build -j20
 
 # 2) 前端
@@ -57,8 +57,8 @@ cmake --build engine/build -j20
 ```
 
 产物：
-- `engine/build/server/dsgb10_rank`
-- `frontend/target/release/dsfront`
+- `engine/build/server/spark-tp4-rank`
+- `frontend/target/release/spark-tp4-front`
 - `engine/build/weights/{dsw_convert,dsw_verify,dsw_patch}`
 - `engine/build/engram/engram_pack`
 - `engine/build/comm/ring_test`
@@ -69,13 +69,13 @@ cmake --build engine/build -j20
 NODES=(rank0-host rank1-host rank2-host rank3-host)
 umask 077
 for h in "${NODES[@]}"; do
-  ssh "$h" 'mkdir -p ~/dsgb10/{bin,hairpin,weights,engram,spill,logs,service}'
+  ssh "$h" 'mkdir -p ~/spark_tp4/{bin,hairpin,weights,engram,spill,logs,service}'
 done
-[ -f ~/dsgb10/api-key ] || { openssl rand -hex 24 > ~/dsgb10/api-key; chmod 600 ~/dsgb10/api-key; }
+[ -f ~/spark_tp4/api-key ] || { openssl rand -hex 24 > ~/spark_tp4/api-key; chmod 600 ~/spark_tp4/api-key; }
 
 # 分发二进制
 for h in "${NODES[@]}"; do
-  scp engine/build/server/dsgb10_rank frontend/target/release/dsfront "$h:~/dsgb10/bin/"
+  scp engine/build/server/spark-tp4-rank frontend/target/release/spark-tp4-front "$h:~/spark_tp4/bin/"
 done
 ```
 
@@ -84,8 +84,8 @@ done
 ## 3. 配置 200G 环网与可选 Hairpin
 
 ```bash
-cp fleet/homelab.conf ~/dsgb10/fleet.conf
-$EDITOR ~/dsgb10/fleet.conf
+cp fleet/homelab.conf ~/spark_tp4/fleet.conf
+$EDITOR ~/spark_tp4/fleet.conf
 ```
 
 `fleet/homelab.conf` 注释说明了每个键：RDMA 设备（`NEXT_DEV*` / `PREV_DEV*` / `GID_INDEX`）、每 rank 地址（`RANK<r>_NEXT_IP*` / `RANK<r>_PREV_IP*`）、SSH 目标、权重/Engram/hashmap/溢写路径以及 `RING_LOCK`。引擎与脚本读取同一份文件。
@@ -100,14 +100,14 @@ engine/server/ring.sh engine/build/comm/ring_test
 可选启用 ConnectX-7 硬件 ASIC Hairpin（详见 [HAIRPIN.md](HAIRPIN.md)）：
 
 ```bash
-bash networking/generate-hairpin-conf.sh ~/dsgb10/fleet.conf ~/dsgb10/hairpin/hairpin.conf
+bash networking/generate-hairpin-conf.sh ~/spark_tp4/fleet.conf ~/spark_tp4/hairpin/hairpin.conf
 for h in "${NODES[@]}"; do
-  scp networking/setup-nic-hairpin.sh networking/cx7-hairpin.service ~/dsgb10/hairpin/hairpin.conf "$h:~/dsgb10/hairpin/"
-  ssh "$h" 'chmod 755 ~/dsgb10/hairpin/setup-nic-hairpin.sh && sudo bash ~/dsgb10/hairpin/setup-nic-hairpin.sh up'
+  scp networking/setup-nic-hairpin.sh networking/cx7-hairpin.service ~/spark_tp4/hairpin/hairpin.conf "$h:~/spark_tp4/hairpin/"
+  ssh "$h" 'chmod 755 ~/spark_tp4/hairpin/setup-nic-hairpin.sh && sudo bash ~/spark_tp4/hairpin/setup-nic-hairpin.sh up'
 done
 ```
 
-启动脚本在 `ENABLE_HAIRPIN=auto` 下会自动探测 `cx7_tx_tag` 并启用 `DSGB10_RING_DIRECT=3`；未启用时回退到 16 切片直通环网。
+启动脚本在 `ENABLE_HAIRPIN=auto` 下会自动探测 `cx7_tx_tag` 并启用 `SPARK_TP4_RING_DIRECT=3`；未启用时回退到 16 切片直通环网。
 
 ---
 
@@ -124,15 +124,15 @@ mkdir -p "$CKPT"
 #   hf download deepseek-ai/DeepSeek-V4.1-Flash-1214 --local-dir "$CKPT"
 
 # Engram 哈希表（Python 3.12，会校验已知 SHA-256）
-python3.12 engine/engram/py/make_hashmap_stdlib.py "$CKPT" "$HOME/dsgb10/engram/engram_hashmap.bin"
+python3.12 engine/engram/py/make_hashmap_stdlib.py "$CKPT" "$HOME/spark_tp4/engram/engram_hashmap.bin"
 
 # 每 rank 权重（约 72 GiB）与 Engram 分片
 for r in 0 1 2 3; do
-  mkdir -p "$HOME/dsgb10/engram-r${r}"
+  mkdir -p "$HOME/spark_tp4/engram-r${r}"
   engine/build/weights/dsw_convert --ckpt "$CKPT" --rank "$r" \
-    --out "$HOME/dsgb10/weights/rank${r}.dsw" --threads 8 --mem-gib 6
-  engine/build/weights/dsw_verify --ckpt "$CKPT" --file "$HOME/dsgb10/weights/rank${r}.dsw"
-  engine/build/engram/engram_pack "$CKPT" "$HOME/dsgb10/engram-r${r}" "$r"
+    --out "$HOME/spark_tp4/weights/rank${r}.dsw" --threads 8 --mem-gib 6
+  engine/build/weights/dsw_verify --ckpt "$CKPT" --file "$HOME/spark_tp4/weights/rank${r}.dsw"
+  engine/build/engram/engram_pack "$CKPT" "$HOME/spark_tp4/engram-r${r}" "$r"
 done
 ```
 
@@ -164,20 +164,20 @@ done
 ```bash
 CKPT="$CKPT" \
 MODEL_NAME="${MODEL_NAME:-deepseek-v4.1-flash-1214}" \
-DSGB10_ADDR="${DSGB10_ADDR:-127.0.0.1}" \
-DSGB10_PORT="${DSGB10_PORT:-8888}" \
-DSGB10_ENCODING=1214 \
+SPARK_TP4_ADDR="${SPARK_TP4_ADDR:-127.0.0.1}" \
+SPARK_TP4_PORT="${SPARK_TP4_PORT:-8888}" \
+SPARK_TP4_ENCODING=1214 \
 MAX_TOKENS=262144 \
 DISK_GIB=128 \
 ENGRAM_PREFAULT=1 \
 ENABLE_OEA=0 \
-DSGB10_PD_POLICY=auto \
+SPARK_TP4_PD_POLICY=auto \
 ./scripts/serve-tp4-ring-cu135.sh start
 
 ./scripts/serve-tp4-ring-cu135.sh status
 ```
 
-`serve-tp4-ring-cu135.sh` 是对 `engine/server/service.sh` 的封装：rank 0 通过 SSH 拉起 rank 1–3，并在本机监督引擎与 `dsfront`，失败时以有界退避自动重启。
+`serve-tp4-ring-cu135.sh` 是对 `engine/server/service.sh` 的封装：rank 0 通过 SSH 拉起 rank 1–3，并在本机监督引擎与 `spark-tp4-front`，失败时以有界退避自动重启。
 
 ---
 
@@ -186,12 +186,12 @@ DSGB10_PD_POLICY=auto \
 ```bash
 set +x
 local_api() {
-  printf 'Authorization: Bearer %s\n' "$(cat "$HOME/dsgb10/api-key")" | curl -fsS --noproxy '*' -H @- "$@"
+  printf 'Authorization: Bearer %s\n' "$(cat "$HOME/spark_tp4/api-key")" | curl -fsS --noproxy '*' -H @- "$@"
 }
 
 # 1) 状态与 RAM 会话存储（期望每机 >= 9 GiB，0 次重启）
 ./scripts/serve-tp4-ring-cu135.sh status
-grep -E "session store:" ~/dsgb10/service/logs/rank.0.log | tail -n 5
+grep -E "session store:" ~/spark_tp4/service/logs/rank.0.log | tail -n 5
 
 # 2) /v1/models 与控制 token 隔离
 MODEL_NAME=$(local_api http://127.0.0.1:8888/v1/models | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])') || exit 1

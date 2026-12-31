@@ -1066,7 +1066,7 @@ void test_suite2_ecospec_live_resolve_and_kv() {
 void test_suite3_jump_forward_protocol_and_injection() {
   std::printf("\n=== [Suite 3] fe::kJumpForward=0x05 Wire Contract, Validation, Hot Injection & Lossless Flush ===\n");
 
-  // ---- 3A: Byte-for-byte wire contract parity with Phase I (Rust dsfront) ----
+  // ---- 3A: Byte-for-byte wire contract parity with Phase I (Rust spark-tp4-front) ----
   static_assert(fe::kHello == 0x01 && fe::kSubmit == 0x02 && fe::kCancel == 0x03 && fe::kRelease == 0x04);
   static_assert(fe::kJumpForward == 0x05);
   static_assert(fe::kHelloEngine == 0x81 && fe::kTokens == 0x82 && fe::kDone == 0x83);

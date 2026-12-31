@@ -25,7 +25,7 @@ PF_M="2048 4096" engine/build/kernels/bench_kernels prefill   # prefill GEMMs pe
 engine/build/kernels/bench_kernels                # all per-kernel benches; filters: fp8|<shape>|pair|moe|woa|gate|head|small
 SWEEP=1 engine/build/kernels/bench_kernels wq_b   # also sweep launch shapes
 STEP_FUSE="0 2" engine/build/kernels/bench_kernels step   # decode-step graph, fusion variants interleaved
-engine/build/kernels/test_pattn "" [attn|index|comp|mhc]  # prefill attention side, cases in ~/dsgb10-data/attntests
+engine/build/kernels/test_pattn "" [attn|index|comp|mhc]  # prefill attention side, cases in ~/spark_tp4-data/attntests
 OWNER=me engine/server/ring.sh engine/build/kernels/bench_pattn --ref 16384 65536 131072   # [--only attn|index|comp|mhc|dec]
 ```
 
@@ -50,12 +50,12 @@ CUDA-graph replays and report the median. The GPU is shared, so check `nvidia-sm
   - 8: top-6 into the MoE.
 
 Reference data comes from real layer-3 weights and the torch stand-ins in `ref/torchref/kernel.py`.
-It lands in `~/dsgb10-data/kerneltests`. To regenerate it, run from the configuration directory
+It lands in `~/spark_tp4-data/kerneltests`. To regenerate it, run from the configuration directory
 (`dgx-spark-ds41-1214/`):
 
 ```sh
 docker run --rm --gpus all --ipc=host --user 1000:1000 -e HOME=/tmp --entrypoint /opt/sglang/bin/python3 \
-  -v /data/models/DeepSeek-V4.1-Flash-1214:/models:ro -v $PWD:/work -v $HOME/dsgb10-data/kerneltests:/out \
+  -v /data/models/DeepSeek-V4.1-Flash-1214:/models:ro -v $PWD:/work -v $HOME/spark_tp4-data/kerneltests:/out \
   dsv41-4x-spark:canary-roce /work/engine/kernels/tests/gen_ref.py
 ```
 

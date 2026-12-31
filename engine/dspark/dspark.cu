@@ -44,8 +44,8 @@ constexpr int kTopKPad = dsk::kTopK;  // dsk::moe's picks per row
 __device__ int g_nd1 = kDraftModel, g_ndb = kDraftModel;
 __global__ void nd_set_kernel(int a, int b) { g_nd1 = a, g_ndb = b; }
 __global__ void nd_get_kernel(int* o) { o[0] = g_nd1, o[1] = g_ndb; }
-__global__ void nd_set1_kernel(int a) { g_nd1 = a; }  // DSGB10_DRAFT_DYN: first in each body of the step's draft switch
-__global__ void nd_setb_kernel(int b) { g_ndb = b; }  // Wave 12 DSGB10_DRAFT_WIDE_ND: per-S batch draft rows
+__global__ void nd_set1_kernel(int a) { g_nd1 = a; }  // SPARK_TP4_DRAFT_DYN: first in each body of the step's draft switch
+__global__ void nd_setb_kernel(int b) { g_ndb = b; }  // Wave 12 SPARK_TP4_DRAFT_WIDE_ND: per-S batch draft rows
 int nd_env(const char* name, int lo = kDraftModel) {
   const char* e = getenv(name);
   if (!e || !*e) return kDraftModel;
@@ -103,7 +103,7 @@ __global__ void __launch_bounds__(256) accept_prep_kernel(const uint16_t* mh, co
   if ((threadIdx.x & 31) == 0) hs[(size_t)r * (kMainK / 32) + c / 32] = attn::f_to_ue8m0(sc);
 }
 
-// Wave 5 Track C (DSGB10_DRAFT_ASYNC_MH=1): async solo main_hidden quant for known step rows [0, rows)
+// Wave 5 Track C (SPARK_TP4_DRAFT_ASYNC_MH=1): async solo main_hidden quant for known step rows [0, rows)
 // before ops::sample determines *count (rows >= rows are zeroed; bit-identical on every accepted row r < *count).
 __global__ void __launch_bounds__(256) accept_prep_async_kernel(const uint16_t* mh, int rows, uint8_t* hq,
                                                                 uint8_t* hs) {
@@ -779,7 +779,7 @@ __global__ void __launch_bounds__(32 * kDraft) conf_kernel(const uint16_t* hx, c
   __syncthreads();
   if (threadIdx.x == 0) {
     float p = 1.f;
-    // couple (DSGB10_GCOUPLE_CFB): a coupled entry's survival from A c + B (conf[] keeps the head's logit)
+    // couple (SPARK_TP4_GCOUPLE_CFB): a coupled entry's survival from A c + B (conf[] keeps the head's logit)
     bool cpl = false;
     if (nz) {
       const NoiseSamp sp = nz[en];
@@ -1232,7 +1232,7 @@ Weights weights_from(std::initializer_list<const dsw::WeightFile*> files) {
   return w;
 }
 
-// ---- DSDO v1 draft-only overlay (`DSGB10_DRAFT_OVERLAY`, Wave 5 Track O) -------------------------------------
+// ---- DSDO v1 draft-only overlay (`SPARK_TP4_DRAFT_OVERLAY`, Wave 5 Track O) -------------------------------------
 
 namespace {
 
@@ -1742,11 +1742,11 @@ bool apply_draft_overlay(Weights& w, int rank, const std::string& path, std::vec
 }
 
 int draft_rows() {
-  static const int v = nd_env("DSGB10_DRAFT_MAX");
+  static const int v = nd_env("SPARK_TP4_DRAFT_MAX");
   return v;
 }
 int draft_rows_batch() {
-  static const int v = nd_env("DSGB10_DRAFT_MAXB", 1);
+  static const int v = nd_env("SPARK_TP4_DRAFT_MAXB", 1);
   return v;
 }
 
@@ -1978,7 +1978,7 @@ struct Draft::Buf {
   CfStat* cf_cta;
   int* ids;
   float* conf;
-  // Wave 5 Phase H (DSGB10_ECOSPEC=1): depth-0 top-2 sibling candidate scratch (0 extra GEMMs)
+  // Wave 5 Phase H (SPARK_TP4_ECOSPEC=1): depth-0 top-2 sibling candidate scratch (0 extra GEMMs)
   EcoRankTop2 *eco_cta, *eco_rec, *eco_grec;
   unsigned* eco_ctr;
   EcoSibPair* eco_sib;
@@ -2054,7 +2054,7 @@ Draft::Draft(const Weights& w, int rank, Comm* comm, const float2* table, int sl
   }
   ids_ = b.ids;
   conf_ = b.conf;
-  if (const char* e_ov = getenv("DSGB10_DRAFT_OVERLAY"); e_ov && *e_ov) {
+  if (const char* e_ov = getenv("SPARK_TP4_DRAFT_OVERLAY"); e_ov && *e_ov) {
     const std::string ov_path = resolve_overlay_path(e_ov, rank_);
     OverlayInfo ov_info{};
     apply_draft_overlay(w_, rank_, ov_path, b.owned_overlay, &ov_info, nullptr, nullptr);
@@ -2098,15 +2098,15 @@ Draft::Draft(const Weights& w, int rank, Comm* comm, const float2* table, int sl
     }
     CUDA_CHECK(cudaDeviceSynchronize());
     if (rank_ == 0) {
-      std::printf("dspark: rank 0: DSGB10_DRAFT_OVERLAY=%s applied %d mtp.0..2 tensors (0 target tensors modified, sha256 OK)\n",
+      std::printf("dspark: rank 0: SPARK_TP4_DRAFT_OVERLAY=%s applied %d mtp.0..2 tensors (0 target tensors modified, sha256 OK)\n",
                   ov_path.c_str(), ov_info.tensors_applied);
       std::fflush(stdout);
     }
   }
   {
-    const char* e_fp4 = getenv("DSGB10_DRAFT_FP4");
+    const char* e_fp4 = getenv("SPARK_TP4_DRAFT_FP4");
     const int dfp4 = (e_fp4 && atoi(e_fp4) > 0) ? atoi(e_fp4) : 0;
-    const char* e_k128 = getenv("DSGB10_DRAFT_HEAD4_K128");
+    const char* e_k128 = getenv("SPARK_TP4_DRAFT_HEAD4_K128");
     const bool want_k128 = (dfp4 & 64) != 0 || (e_k128 && atoi(e_k128) != 0);
     if (dfp4 > 0 || want_k128) {
       solo_fp8_dense_ = (dfp4 & 32) != 0;
@@ -2140,7 +2140,7 @@ Draft::Draft(const Weights& w, int rank, Comm* comm, const float2* table, int sl
       }
       CUDA_CHECK(cudaDeviceSynchronize());
       if (rank_ == 0)
-        std::printf("dspark: rank 0: DSGB10_DRAFT_FP4=%d head4_k128=%d (100%% output-lossless)\n",
+        std::printf("dspark: rank 0: SPARK_TP4_DRAFT_FP4=%d head4_k128=%d (100%% output-lossless)\n",
                     dfp4, head4_k128_on_ ? 1 : 0);
     }
   }
@@ -2155,7 +2155,7 @@ Draft::Draft(const Weights& w, int rank, Comm* comm, const float2* table, int sl
     CUDA_CHECK(cudaFree(o));
     if (got[0] != draft_rows() || got[1] != draft_rows_batch()) die("dspark::Draft: block rows %d %d on the device", got[0], got[1]);
     if (rank == 0)
-      std::fprintf(stderr, "dspark: block rows %d (one session, DSGB10_DRAFT_MAX), %d (batch passes, DSGB10_DRAFT_MAXB; %d entries a narrow pass)\n",
+      std::fprintf(stderr, "dspark: block rows %d (one session, SPARK_TP4_DRAFT_MAX), %d (batch passes, SPARK_TP4_DRAFT_MAXB; %d entries a narrow pass)\n",
                    got[0], got[1], batch_ents());
   }
   if (const char* v = getenv("DSPARK_VROWS")) {  // EXPERIMENT, bench only
@@ -2209,7 +2209,7 @@ void tap_mix(float* dst, const float* pre, const float* post, const float* comb,
 }
 }  // namespace
 
-// Wave 5 Track C (DSGB10_DRAFT_ASYNC_MH=1): Pre-quantize and project local main_hidden -> mp_r on aux_s
+// Wave 5 Track C (SPARK_TP4_DRAFT_ASYNC_MH=1): Pre-quantize and project local main_hidden -> mp_r on aux_s
 // completely free of ring collectives so it overlaps safely behind Layer 39 / LM-head / WIDE_CERT.
 void Draft::prep_main_hidden_async(const uint16_t* mh, int rows, cudaStream_t aux_s) {
   Buf& b = *b_;
@@ -2332,7 +2332,7 @@ void Draft::accept_wide(const uint16_t* mh, int rows, const int* pos, const int*
   }
 }
 
-// Wave 5 Track C (DSGB10_WIDE_PINGPONG=1): Dual micro-batch compute/comm ping-pong for wide accept (R >= min).
+// Wave 5 Track C (SPARK_TP4_WIDE_PINGPONG=1): Dual micro-batch compute/comm ping-pong for wide accept (R >= min).
 // Splits rows into micro-batch A (R/2) and micro-batch B (R - R/2) on two priority CUDA streams with strict
 // collective ordering (A_ag1 -> B_ag1 -> A_ag2 -> B_ag2) while overlapping each micro-batch's RoCEv2 collective
 // behind the other micro-batch's local quant/main_proj/rmsnorm/wkv compute. 100% bit-identical to accept_wide.
@@ -2471,7 +2471,7 @@ void Draft::draft(const int* token, cudaStream_t s, const int* slot, int rows) {
   dsk::MoeCfg mc{};
   mc.down = 4;
   const size_t rows_bytes = (size_t)nd * kDim * 2;
-  // the pass's prefetch sites (Comm::prefetch; nothing unless DSGB10_L2PF names "d:" budgets)
+  // the pass's prefetch sites (Comm::prefetch; nothing unless SPARK_TP4_L2PF names "d:" budgets)
   auto pf_attn = [&](int site, const BlockW& w) {  // a block's attention weights, in the order it reads them
     const bool pf4 = !solo_fp8_dense_;
     const void* const p[4] = {w.wq_a, w.wkv, (pf4 && w.wq_b_4) ? w.wq_b_4 : w.wq_b, (pf4 && w.wo_a_4) ? w.wo_a_4 : w.wo_a};
@@ -2622,10 +2622,10 @@ void Draft::set_couple(const NoiseSamp* samp, const float* td) {
     if (std::sscanf(e, "%f,%f", &v[0], &v[1]) != 2) die("%s=%s: A,B", name, e);
     return !(v[0] == 1.f && v[1] == 0.f);
   };
-  cpl_cf_on_ = ab("DSGB10_GCOUPLE_CF", cpl_cf_);
-  cpl_cfb_on_ = ab("DSGB10_GCOUPLE_CFB", cpl_cfb_);
+  cpl_cf_on_ = ab("SPARK_TP4_GCOUPLE_CF", cpl_cf_);
+  cpl_cfb_on_ = ab("SPARK_TP4_GCOUPLE_CFB", cpl_cfb_);
   if (rank_ == 0 && (cpl_cf_on_ || cpl_cfb_on_))
-    std::fprintf(stderr, "dspark: coupled drafts' gate logit A lg + B: one-session MLP %g, %g (DSGB10_GCOUPLE_CF); shipped head %g, %g (DSGB10_GCOUPLE_CFB)\n",
+    std::fprintf(stderr, "dspark: coupled drafts' gate logit A lg + B: one-session MLP %g, %g (SPARK_TP4_GCOUPLE_CF); shipped head %g, %g (SPARK_TP4_GCOUPLE_CFB)\n",
                  cpl_cf_[0], cpl_cf_[1], cpl_cfb_[0], cpl_cfb_[1]);
 }
 
@@ -2640,12 +2640,12 @@ void Draft::enable_cf(const float* w, int dbg) {
   CUDA_CHECK(cudaMalloc(&cf_raw_, 16 * 4));
   CUDA_CHECK(cudaMemset(cf_raw_, 0, 16 * 4));
   cf_dbg_ = dbg;
-  if (const char* e = getenv("DSGB10_CF_TAIL"))
-    if (std::sscanf(e, "%f,%f", &cf_tail_[0], &cf_tail_[1]) != 2) die("DSGB10_CF_TAIL=%s: A,B", e);
-  const char* eb = getenv("DSGB10_CF_MLP_BATCH");
+  if (const char* e = getenv("SPARK_TP4_CF_TAIL"))
+    if (std::sscanf(e, "%f,%f", &cf_tail_[0], &cf_tail_[1]) != 2) die("SPARK_TP4_CF_TAIL=%s: A,B", e);
+  const char* eb = getenv("SPARK_TP4_CF_MLP_BATCH");
   cf_batch_on_ = eb && atoi(eb) != 0;  // opt-in only (Arm 2D proved default-on hurt wide c=96..126)
   if (rank_ == 0 && cf_batch_on_)
-    std::fprintf(stderr, "dspark: DSGB10_CF_MLP_BATCH=1 (fused batch confidence MLP in markov_wide_kernel)\n");
+    std::fprintf(stderr, "dspark: SPARK_TP4_CF_MLP_BATCH=1 (fused batch confidence MLP in markov_wide_kernel)\n");
 }
 
 // ---- B3 phase 2a: one pass over several entries (docs/batching.md) ------------------------------------------------
@@ -2807,8 +2807,8 @@ void Draft::draft_batch_head(const BatchPass& p, int R, int ndb, cudaStream_t s)
   attn::hc_pre(b.bxa, b.bpre, R, w_.norm, b.bhxn, b.bhx, s, true);
   // Wave 10A: use 88 MB MXFP4 w_.head4 via gemv_fp4w_f32 for R<=16 (c=1..3, single-call +17% at c=2) or
   // gemm_fp4w_f32_p whenever w_.head8 is absent; above R=16, use the 3-stage cp.async gemm_fp8w_f32_p on w_.head8
-  // (already resident for DSGB10_CERT=1; beats scalar widen+MMA at R>16 on GB10).
-  static const int head4_maxr = getenv("DSGB10_DRAFT_HEAD4_BATCH") ? atoi(getenv("DSGB10_DRAFT_HEAD4_BATCH")) : 16;
+  // (already resident for SPARK_TP4_CERT=1; beats scalar widen+MMA at R>16 on GB10).
+  static const int head4_maxr = getenv("SPARK_TP4_DRAFT_HEAD4_BATCH") ? atoi(getenv("SPARK_TP4_DRAFT_HEAD4_BATCH")) : 16;
   if (w_.head4 && (R <= dsk::kMaxRows) && (R <= head4_maxr || !w_.head8)) {
     dsk::gemv_fp4w_f32(bf(b.bhxn), R, w_.head4, w_.head4_s, vrows_, kDim, b.blogits, ch8, s);
   } else if (w_.head4 && vrows_ == kVocabRank && (R <= head4_maxr || !w_.head8)) {
@@ -2838,7 +2838,7 @@ void Draft::draft_batch_head(const BatchPass& p, int R, int ndb, cudaStream_t s)
     }
   }
   const int ncand = (p.n + 1) & ~1;  // the pass's candidates per step, an even count (argmax_rows's 16 bytes)
-  // Wave 5C: hardened DSGB10_CF_MLP_BATCH=1 supports full range p.n = 1..kWideEnts (224).
+  // Wave 5C: hardened SPARK_TP4_CF_MLP_BATCH=1 supports full range p.n = 1..kWideEnts (224).
   const bool run_cf_batch = cf_w_ != nullptr && cf_batch_on_ && w_.markov8 && p.n >= 1 && p.n <= kWideEnts;
   const int cf_nd = ndb < kCfD ? ndb : kCfD;
   for (int j = 0; j < ndb; ++j) {
@@ -2892,8 +2892,8 @@ void Draft::draft_batch_wide(const BatchPass& p, cudaStream_t s) {
   const int R = ndb * p.n;
   dsk::GemvCfg c8k{1, 1, 8}, cqb{2, 1, 8}, cob{2, 1, 16}, cw{1, 4, 4}, cg{1, 1, 8};
   c8k.tiled = cqb.tiled = cob.tiled = true;
-  // DSGB10_DRAFT1_GEMM=0: wq_b, wo_a and wo_b as the narrow pass's GEMV calls too (only the MoE and head wide)
-  static const bool gemm = !getenv("DSGB10_DRAFT1_GEMM") || atoi(getenv("DSGB10_DRAFT1_GEMM")) != 0;
+  // SPARK_TP4_DRAFT1_GEMM=0: wq_b, wo_a and wo_b as the narrow pass's GEMV calls too (only the MoE and head wide)
+  static const bool gemm = !getenv("SPARK_TP4_DRAFT1_GEMM") || atoi(getenv("SPARK_TP4_DRAFT1_GEMM")) != 0;
   launch(draft_prep_batch_kernel, dim3(ndb, p.n), dim3(kDim / 8), 0, s, true, p.ent, p.tok, p.tok_stride,
          (const int*)b.bstart, w_.embed, b.bxa, b.bpos, b.blo, b.bhi, b.bpre, b.bids);
   for (int i = 0; i < kBlocks; ++i) {
@@ -2977,7 +2977,7 @@ void Draft::draft_batch_wide(const BatchPass& p, cudaStream_t s) {
     launch(router3_kernel<true>, dim3(p.n), dim3(32 * ndb), 0, s, true, (const float*)b.blg, w.gate_bias, b.bidx,
            b.bwts, true);
     static const int wide_moe_bm_cfg = [] {
-      const char* e = std::getenv("DSGB10_WIDE_MOE_BM");
+      const char* e = std::getenv("SPARK_TP4_WIDE_MOE_BM");
       if (!e || !*e) return 64;
       if (std::strcmp(e, "auto") == 0) return -1;
       int v = std::atoi(e);
@@ -3219,11 +3219,11 @@ void eco_merge_top2_gpu(const EcoRankTop2* d_grec, int n_ranks, const int* d_pri
 const EcoSpecCfg& EcoSpecCfg::get() {
   static const EcoSpecCfg cfg = [] {
     EcoSpecCfg c;
-    if (const char* e = getenv("DSGB10_ECOSPEC"); e && atoi(e) != 0) c.on = true;
-    if (const char* e = getenv("DSGB10_ECOSPEC_MAX_SIB"); e && *e) c.max_sib = std::max(1, std::min(4, atoi(e)));
-    if (const char* e = getenv("DSGB10_TRAVERSAL_VERIFY"); e && *e) c.traversal_verify = atoi(e) != 0;
-    if (const char* e = getenv("DSGB10_ECOSPEC_MAX_MS"); e && *e) c.max_marginal_ms = (float)atof(e);
-    if (const char* e = getenv("DSGB10_ECOSPEC_MIN_P"); e && *e) c.min_sib_prob = (float)atof(e);
+    if (const char* e = getenv("SPARK_TP4_ECOSPEC"); e && atoi(e) != 0) c.on = true;
+    if (const char* e = getenv("SPARK_TP4_ECOSPEC_MAX_SIB"); e && *e) c.max_sib = std::max(1, std::min(4, atoi(e)));
+    if (const char* e = getenv("SPARK_TP4_TRAVERSAL_VERIFY"); e && *e) c.traversal_verify = atoi(e) != 0;
+    if (const char* e = getenv("SPARK_TP4_ECOSPEC_MAX_MS"); e && *e) c.max_marginal_ms = (float)atof(e);
+    if (const char* e = getenv("SPARK_TP4_ECOSPEC_MIN_P"); e && *e) c.min_sib_prob = (float)atof(e);
     return c;
   }();
   return cfg;

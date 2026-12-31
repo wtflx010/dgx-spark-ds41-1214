@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render requests the way the kit's SGLang does and compare with the front-end's prompts.
 
-Input: the files `dsfront serve --dump-dir DIR` writes ({"request", "prompt", "ids"} per request).
+Input: the files `spark-tp4-front serve --dump-dir DIR` writes ({"request", "prompt", "ids"} per request).
 Runs in the canary-roce image, which has the SGLang the kit serves with:
 
     docker run --rm -v DIR:/dumps:ro -v $PWD/frontend:/work:ro \\

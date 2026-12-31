@@ -9,8 +9,8 @@
 #   OWNER=me bench/abba.sh A_BIN B_BIN              # A B B A per variant, k1 then fp8
 #   ROUNDS=2 VARIANTS=k1 bench/abba.sh A_BIN B_BIN   # ROUNDS ABBA rounds; VARIANTS: k1, fp8 (default both)
 #   bench/abba.sh A_BIN B_BIN -- --weights P        # arguments after -- go to every run
-# Environment: G (the golden directory, default /data/dsgb10/golden/long), TIMEOUT per run in s (240),
-# OUT (the logs, default ~/dsgb10/abba/<date>-<time>, made 0700).
+# Environment: G (the golden directory, default /data/spark_tp4/golden/long), TIMEOUT per run in s (240),
+# OUT (the logs, default ~/spark_tp4/abba/<date>-<time>, made 0700).
 # Exit 0 when every run printed its figure and the hashes agree.
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -23,8 +23,8 @@ EXTRA=("$@")
 for b in "$A_BIN" "$B_BIN"; do
   [ -x "$b" ] || { echo "abba.sh: no engine binary $b" >&2; exit 2; }
 done
-G=${G:-/data/dsgb10/golden/long}
-OUT=${OUT:-$HOME/dsgb10/abba/$(date +%Y%m%d-%H%M%S)}
+G=${G:-/data/spark_tp4/golden/long}
+OUT=${OUT:-$HOME/spark_tp4/abba/$(date +%Y%m%d-%H%M%S)}
 mkdir -p "$OUT" && chmod 700 "$OUT" || exit 2
 export OWNER=${OWNER:-abba}
 ROUNDS=${ROUNDS:-1}

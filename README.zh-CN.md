@@ -11,9 +11,9 @@
 
 > ⭐ **如果这个项目对你有帮助，欢迎给仓库点个 [Star](https://github.com/wtflx010/dgx-spark-ds41-1214/stargazers) —— 让更多 DGX Spark 用户看到它。**
 
-这是一套可直接落地的完整方案：CUDA 13.5 C++20 的 TP=4 引擎（`dsgb10_rank`）、Rust HTTP/SSE 前端与会话路由器（`dsfront`）、无交换机 200G ConnectX-7 RDMA 环网（可选硬件 ASIC Hairpin）、NVMe 持久化 KV/会话存储、多模态（图像/视频）输入、P/D 共存调度，以及带监督重启、健康检查与看门狗恢复的运维脚本。
+这是一套可直接落地的完整方案：CUDA 13.5 C++20 的 TP=4 引擎（`spark-tp4-rank`）、Rust HTTP/SSE 前端与会话路由器（`spark-tp4-front`）、无交换机 200G ConnectX-7 RDMA 环网（可选硬件 ASIC Hairpin）、NVMe 持久化 KV/会话存储、多模态（图像/视频）输入、P/D 共存调度，以及带监督重启、健康检查与看门狗恢复的运维脚本。
 
-![sparking 演示：4 台 DGX Spark 解码扩展、冷预填充与参考数据](assets/zh/demo.gif)
+![spark-tp4 演示：4 台 DGX Spark 解码扩展、冷预填充与参考数据](assets/zh/demo.gif)
 
 ![解码吞吐](assets/zh/chart-decode-scaling.png)
 
@@ -40,7 +40,7 @@
 | 节点 | 4 × NVIDIA DGX Spark（`GB10`，每机 128 GiB 统一内存） |
 | GPU 架构 | `sm_121a`（CUDA 13.5，FULL-LTO） |
 | 并行方式 | TP=4 |
-| 互联 | 无交换机 200G ConnectX-7 环网（每机 2 个 RoCE 口，`DSGB10_RING_DIRECT` 混合直连/中继） |
+| 互联 | 无交换机 200G ConnectX-7 环网（每机 2 个 RoCE 口，`SPARK_TP4_RING_DIRECT` 混合直连/中继） |
 | 可选 | ConnectX-7 硬件 ASIC Hairpin 转发（`cx7-hairpin`） |
 | 本地存储 | NVMe PCIe 5.0 ×4，每机 128 GiB KV 溢写池 |
 | 槽位 | 16 × 1M 上下文（总计 16.78M 槽位容量） |
@@ -49,10 +49,10 @@
 clients / agents
       │  HTTP + SSE
       ▼
- dsfront (Rust, axum/tokio)        ── API Key、会话表、前缀规划、
+ spark-tp4-front (Rust, axum/tokio)        ── API Key、会话表、前缀规划、
       │  UNIX socket engine.sock       OpenAI / Anthropic / Responses / SGLang 路由
       ▼
- dsgb10_rank rank 0..3 (CUDA 13.5) ── 200G 无交换机 RDMA 环网、TP=4、
+ spark-tp4-rank rank 0..3 (CUDA 13.5) ── 200G 无交换机 RDMA 环网、TP=4、
                                         W73/WS128/FP8H/BF16X 算子、
                                         LiveKv + 会话存储 + NVMe 溢写
 ```
@@ -73,9 +73,9 @@ clients / agents
 - 有界中继缓冲、CQE 完成位图、水位门控、启动一致性校验、可选 `SCHED_FIFO` 守护。
 
 ### 3.3 P/D 共存（预填充与解码并行）
-- **有界投机让出突发**：长预填充运行期间，解码流以有界突发继续推进（`DSGB10_PF_YIELD_CHUNK`、`DSGB10_PF_YIELD_STEPS`），并保持投机解码活跃。
-- **预填充中途短请求准入**：短请求可在预填充分块之间被接纳（`DSGB10_PF_YIELD_ADMIT_MAX_TOK=4096`），无需等待整个预填充结束。
-- **取消预填充前缀保留**：大预填充被取消时保留已算前缀（`DSGB10_CANCEL_KEEP_MIN_TOK=16384`），重试可热续。
+- **有界投机让出突发**：长预填充运行期间，解码流以有界突发继续推进（`SPARK_TP4_PF_YIELD_CHUNK`、`SPARK_TP4_PF_YIELD_STEPS`），并保持投机解码活跃。
+- **预填充中途短请求准入**：短请求可在预填充分块之间被接纳（`SPARK_TP4_PF_YIELD_ADMIT_MAX_TOK=4096`），无需等待整个预填充结束。
+- **取消预填充前缀保留**：大预填充被取消时保留已算前缀（`SPARK_TP4_CANCEL_KEEP_MIN_TOK=16384`），重试可热续。
 - 实时 P/D 策略切换（`mode=auto|decode|prefill|custom`）。
 
 ### 3.4 内存优化（为什么 128 GiB 节点能同时装下 4×1M 上下文权重与 16 个槽位）
@@ -95,7 +95,7 @@ clients / agents
 - 16 槽位 × 1,048,576 token。
 - 每会话压缩 KV 页 + 环/窗口快照；跨轮精确前缀复用。
 - 会话存储溢写到本地 NVMe（`--disk-gib 128`、`--keep-gib 12`），使用 `io_uring` 零拷贝读写。
-- 计划内的 stop/restart 后可保留会话（`DSGB10_KEEP_GIB`）。
+- 计划内的 stop/restart 后可保留会话（`SPARK_TP4_KEEP_GIB`）。
 
 ### 3.6 多模态与视觉
 - 通过可选视觉编码器 sidecar（`tools/vision/vision_encoder.py`）支持图像/视频输入。
@@ -163,10 +163,10 @@ clients / agents
 ```bash
 # 1. 引擎（FULL-LTO，TP=4）
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" -DDSGB10_LTO=FULL
+  -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" -DSPARK_TP4_LTO=FULL
 cmake --build engine/build -j20
 
-# 2. 前端（dsfront）
+# 2. 前端（spark-tp4-front）
 (cd frontend && cargo build --release)
 ```
 
@@ -174,8 +174,8 @@ cmake --build engine/build -j20
 
 ```bash
 # 1. 复制 fleet 模板并修改地址/设备/路径
-cp fleet/homelab.conf ~/dsgb10/fleet.conf
-$EDITOR ~/dsgb10/fleet.conf
+cp fleet/homelab.conf ~/spark_tp4/fleet.conf
+$EDITOR ~/spark_tp4/fleet.conf
 
 # 2. 配置 rank 0 到 rank 1..3 的免密 SSH，然后校验 RDMA 链路
 bash engine/server/ring.sh verify
@@ -187,8 +187,8 @@ bash engine/server/ring.sh verify
 ### 5.3 启动与检查
 
 ```bash
-export DSGB10_KEY_FILE="$HOME/dsgb10/api-key"
-[ -f "$DSGB10_KEY_FILE" ] || { openssl rand -hex 24 > "$DSGB10_KEY_FILE"; chmod 600 "$DSGB10_KEY_FILE"; }
+export SPARK_TP4_KEY_FILE="$HOME/spark_tp4/api-key"
+[ -f "$SPARK_TP4_KEY_FILE" ] || { openssl rand -hex 24 > "$SPARK_TP4_KEY_FILE"; chmod 600 "$SPARK_TP4_KEY_FILE"; }
 
 # 启动受监督服务（rank 0 负责拉起 rank 1-3）
 engine/server/service.sh start
@@ -196,7 +196,7 @@ engine/server/service.sh status
 
 # 冒烟测试
 curl -s http://127.0.0.1:8888/health
-curl -s http://127.0.0.1:8888/v1/models -H "Authorization: Bearer $(cat "$DSGB10_KEY_FILE")"
+curl -s http://127.0.0.1:8888/v1/models -H "Authorization: Bearer $(cat "$SPARK_TP4_KEY_FILE")"
 ```
 
 完整部署流程：**[DEPLOY_AGENT.md](DEPLOY_AGENT.md)**（英文）· 中文部署手册：**[docs/DEPLOY.zh-CN.md](docs/DEPLOY.zh-CN.md)**。
@@ -209,12 +209,12 @@ curl -s http://127.0.0.1:8888/v1/models -H "Authorization: Bearer $(cat "$DSGB10
 engine/            CUDA/C++20 TP=4 引擎
   kernels/         sm_121a PTX 算子（W73、WS128、FP8H、BF16X、注意力、MoE）
   model/           模型、预填充、状态、LiveKv、溢写
-  server/          dsgb10_rank serve 循环、cmd 协议、service.sh、启动脚本
+  server/          spark-tp4-rank serve 循环、cmd 协议、service.sh、启动脚本
   comm/            200G RDMA 环网 + fleet 配置
   engram/          Engram 哈希表与行存储
   weights/         权重加载器、转换工具
   webui/           （本仓库不包含）
-frontend/          Rust HTTP/SSE 前端与会话路由器（dsfront）
+frontend/          Rust HTTP/SSE 前端与会话路由器（spark-tp4-front）
 ref/               参考模型/分词器代码
 assets/            基准图表与数据
 bench/             基准辅助工具
@@ -256,7 +256,7 @@ scripts/           测试入口与启动 shim
 (cd frontend && cargo test --release)
 
 # 针对运行中集群的 API 冒烟测试
-python3 tools/api_smoke_test.py "http://127.0.0.1:8888" --key-file "$HOME/dsgb10/api-key"
+python3 tools/api_smoke_test.py "http://127.0.0.1:8888" --key-file "$HOME/spark_tp4/api-key"
 ```
 
 `scripts/run_tests.sh` 封装了两者（在线冒烟测试为可选项）。

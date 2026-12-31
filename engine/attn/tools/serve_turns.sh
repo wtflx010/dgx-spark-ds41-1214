@@ -1,5 +1,5 @@
 #!/bin/bash
-# Agentic turns through a test server (the engine on the four boxes, its socket /tmp/dsgb10-engine.sock):
+# Agentic turns through a test server (the engine on the four boxes, its socket /tmp/spark_tp4-engine.sock):
 #   serve_turns.sh LABEL OUTDIR [cold prompt sizes...]        (turns.py's; default 16384 65536 131072 250000)
 # Starts run4.sh --mode serve at --max-ctx MAXCTX (266240), runs turns.py through it, then with CEDTEST=1
 # serve_test.py --ced against the same server; stops it and joins rank 0's turn lines with the turns

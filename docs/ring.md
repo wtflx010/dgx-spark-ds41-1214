@@ -197,9 +197,9 @@ comm::finish_grid(ch, s);                     // every block; the last advances 
   is the all-gather for distributed Gumbel-max sampling.
 
 **Build and test** on rank 0. `engine/comm/run4.sh` copies the binary, and the fleet file (`FLEET`) as
-`fleet.conf`, to the fleet's `BIN_DIR` (`~/dsgb10/bin`) on every box,
+`fleet.conf`, to the fleet's `BIN_DIR` (`~/spark_tp4/bin`) on every box,
 starts ranks 1–3 detached and rank 0 in the foreground, then prints the worker log tails. It takes no
-ring lock of its own, so it runs under `engine/server/ring.sh` like any job on the ring (`docs/GUIDE.md`), with `PREEMPT=0`, since a preemption stops only `dsgb10_rank`
+ring lock of its own, so it runs under `engine/server/ring.sh` like any job on the ring (`docs/GUIDE.md`), with `PREEMPT=0`, since a preemption stops only `spark-tp4-rank`
 processes on the workers:
 
 ```
@@ -217,10 +217,10 @@ This `run4.sh` takes no ring lock. While the service runs, run it inside `engine
 
 `race` is the regression test of [the pipelined reduce-scatter send-buffer hazard](#pipelined-reduce-scatter-send-buffer-hazard), in ring_test's defaults. It runs
 with every ring change. ring_test links its own copy of the comm library, built with
-`DSGB10_COMM_TEST_HOOKS`. There, block 1 of the pipelined reduce-scatter, all-to-all and
+`SPARK_TP4_COMM_TEST_HOOKS`. There, block 1 of the pipelined reduce-scatter, all-to-all and
 multi-buffer all-gather can be stalled (`comm::test_stall`) after posting piece i + 1 and before
 reading piece i, at the last i whose send buffer the short last piece reuses. The engine's
-`dsgb10_comm` has no hook: its SASS is the same as without the test, but for the anonymous
+`spark_tp4_comm` has no hook: its SASS is the same as without the test, but for the anonymous
 namespace's hash in 13 names. Each case runs without and with a 2 ms stall and must be exact on
 every rank. The shapes follow `--cap`; at the engine's 4 MiB they are the MoE's rows reduce-scatter
 at 776 × 1280 fp32 (4 pieces, as a 3,100-row chunk) and 903 rows (5 pieces), attention's all-to-all

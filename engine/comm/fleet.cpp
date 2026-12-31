@@ -39,7 +39,7 @@ std::string default_file() {
 Fleet read_fleet(const std::string& file) {
   std::ifstream in(file);
   if (!in)
-    die("comm: cannot read the fleet file %s (dsgb10_rank --fleet FILE; run4.sh and service.sh install FLEET "
+    die("comm: cannot read the fleet file %s (spark-tp4-rank --fleet FILE; run4.sh and service.sh install FLEET "
         "beside the engine as fleet.conf; fleet/homelab.conf is this project's own)",
         file.c_str());
   Fleet F;

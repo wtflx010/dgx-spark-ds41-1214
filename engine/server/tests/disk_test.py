@@ -69,8 +69,8 @@ def run(e, T, n):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--socket', default='/tmp/dsgb10-engine.sock')
-    ap.add_argument('--tokens', default='/data/dsgb10/golden/synth270k/tokens.npy')
+    ap.add_argument('--socket', default='/tmp/spark_tp4-engine.sock')
+    ap.add_argument('--tokens', default='/data/spark_tp4/golden/synth270k/tokens.npy')
     ap.add_argument('--n', default='20000,64000', help='session lengths')
     ap.add_argument('--out', default='')
     ap.add_argument('--compare', nargs=2, default=None)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Where a turn's GPU time goes, from an nsys capture of a test server (a build with -DDSGB10_NVTX: ranges
+"""Where a turn's GPU time goes, from an nsys capture of a test server (a build with -DSPARK_TP4_NVTX: ranges
 per turn, chunk, layer and part; model/nvtx.h), exported to sqlite:
   ttft_prof.py CAPTURE.sqlite [--turns TURNS_LOG] [--routes DIR] [--layers N] [--names] [--json OUT]
 Each GPU operation (kernel, copy, memset) is put in the NVTX ranges open on the launching thread when its

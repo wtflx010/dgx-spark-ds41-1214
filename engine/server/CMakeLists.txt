@@ -1,2 +1,2 @@
-add_executable(dsgb10_rank main.cpp cmd.cpp serve.cpp)
-target_link_libraries(dsgb10_rank PRIVATE dsmodel)
+add_executable(spark-tp4-rank main.cpp cmd.cpp serve.cpp)
+target_link_libraries(spark-tp4-rank PRIVATE dsmodel)

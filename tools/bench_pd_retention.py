@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-P/D Coexistence Retention Benchmark for Colocated LLM Serving (sparking / 4x DGX Spark).
+P/D Coexistence Retention Benchmark for Colocated LLM Serving (spark-tp4 / 4x DGX Spark).
 
 Quantifies Prefill/Decode mutual interference under mixed scheduling:
   1. Pure Background Decode baseline (B = 4, 8 concurrent streams, steady-state window)
@@ -436,7 +436,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True)
     ap.add_argument("--url", default="http://127.0.0.1:8888")
-    ap.add_argument("--key-file", default=os.path.expanduser("~/dsgb10/api-key"))
+    ap.add_argument("--key-file", default=os.path.expanduser("~/spark_tp4/api-key"))
     ap.add_argument("--model", default="deepseek-v4.1-flash-uncensored")
     ap.add_argument("--tokenizer", default="")
     ap.add_argument("--bg-concs", default="4,8")
@@ -449,8 +449,8 @@ def main():
     if args.key_file and os.path.exists(args.key_file):
         with open(args.key_file, "r", encoding="utf-8") as kf:
             key = kf.read().strip()
-    elif os.environ.get("DSGB10_API_KEY"):
-        key = os.environ["DSGB10_API_KEY"].strip()
+    elif os.environ.get("SPARK_TP4_API_KEY"):
+        key = os.environ["SPARK_TP4_API_KEY"].strip()
     elif args.key_file:
         raise FileNotFoundError(f"API key file not found: {args.key_file}")
 
@@ -458,7 +458,7 @@ def main():
     if not tok_path:
         for cand in (
             os.path.join(os.environ.get("CKPT", ""), "tokenizer.json") if os.environ.get("CKPT") else "",
-            os.path.expanduser("~/dsgb10/weights/tokenizer.json"),
+            os.path.expanduser("~/spark_tp4/weights/tokenizer.json"),
         ):
             if cand and os.path.exists(cand):
                 tok_path = cand

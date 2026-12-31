@@ -30,8 +30,8 @@ struct FastDiv {
   }
 };
 
-#ifdef DSGB10_COMM_TEST_HOOKS
-// Test only: compiled into ring_test's copy of this library (dsgb10_comm_test) and out of every other build. One
+#ifdef SPARK_TP4_COMM_TEST_HOOKS
+// Test only: compiled into ring_test's copy of this library (spark_tp4_comm_test) and out of every other build. One
 // block of a pipelined reduce-scatter, all-to-all or multi-buffer all-gather stalls for ns after posting piece
 // i + 1 and before reading piece i, at i = `piece` (or npieces - 4 if negative: the last piece whose send buffer
 // the short last piece reuses). That holds open the window wait_posted closes (docs/ring.md, the pipelined
@@ -720,7 +720,7 @@ void alltoall_rows(const DevChannel& ch, const A2aSeg* segs, int nseg, int rows,
   CUDA_CHECK(cudaGetLastError());
 }
 
-#ifdef DSGB10_COMM_TEST_HOOKS
+#ifdef SPARK_TP4_COMM_TEST_HOOKS
 void test_stall(uint32_t ns, int block, int piece, cudaStream_t st) {
   const TestStall t{ns, block, piece};
   CUDA_CHECK(cudaMemcpyToSymbolAsync(g_test_stall, &t, sizeof t, 0, cudaMemcpyHostToDevice, st));

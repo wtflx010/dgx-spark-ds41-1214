@@ -868,7 +868,7 @@ static void bench_prefill() {
 // floor is the touched experts' bytes (this rank's slices, scales included) at 235 GB/s: up w1 + w3,
 // down w2; the MoE's adds the shared expert's 8.9 MB. GB/s: those bytes over the time; "sum": the MoE's
 // time summed over the case's layers. PF_TURNS="<dir>/a<pos>.m<M> ..." adds a case for each pass the
-// engine dumped (DSGB10_ROUTE_DUMP in profiling builds: <prefix>.L<LL>.i32, the layers found); PF_ROUTES
+// engine dumped (SPARK_TP4_ROUTE_DUMP in profiling builds: <prefix>.L<LL>.i32, the layers found); PF_ROUTES
 // may then be unset. The scales are random (120..127) unless PF_SCALES=<layer> takes that layer's real
 // ones (all 384 experts, from MS_FILE or rank 0's file) for every layer. Variants: PF_DGRP="0 5 10" the
 // down kernel by these column blocks per CTA (PrefillTuning::dgrp, 0: k_moe_down_p; PF_DRING its weight
@@ -950,7 +950,7 @@ static void bench_moe_real() {
   if (sl < 0) {
     mw.s1 = dev_fill(E * s13, 2, 120, 8), mw.s3 = dev_fill(E * s13, 4, 120, 8), mw.s2 = dev_fill(E * s2b, 6, 120, 8);
   } else {
-    const char* file = getenv("MS_FILE") ? getenv("MS_FILE") : "/data/dsgb10/weights/rank0.dsw";
+    const char* file = getenv("MS_FILE") ? getenv("MS_FILE") : "/data/spark_tp4/weights/rank0.dsw";
     std::vector<uint8_t> h1, h3, h2;
     read_expert_scales(file, sl, E, h1, h3, h2);
     uint8_t* d[3];
@@ -1224,7 +1224,7 @@ static size_t check_code(const std::vector<uint8_t>& s, const std::vector<uint32
 }
 
 static void bench_mscale() {
-  const char* file = getenv("MS_FILE") ? getenv("MS_FILE") : "/data/dsgb10/weights/rank0.dsw";
+  const char* file = getenv("MS_FILE") ? getenv("MS_FILE") : "/data/spark_tp4/weights/rank0.dsw";
   std::vector<int> layers = env_ints("MS_LAYERS"), rr = env_ints("MS_ROUNDS");
   if (layers.empty()) layers = {20, 39, -1};
   const int rounds = rr.empty() ? 15 : rr[0];
@@ -1357,11 +1357,11 @@ static void bench_mscale() {
 // The head coded (dsk::bf16x_encode) against the bf16 head, as the model calls them: gemv_bf16_norm and
 // gemv_bf16x_norm with chead (mt 2, wk 16), the coded one also at mt 1; and DSpark's plain head GEMV at its 5
 // rows. On the real rank-0 head slice, since the coding's size depends on the values: HEAD_W (default
-// ~/dsgb10-data/kerneltests/head_w.npy). A replay is 4 calls (cold weights: the head is 10x L2 + SLC); the
+// ~/spark_tp4-data/kerneltests/head_w.npy). A replay is 4 calls (cold weights: the head is 10x L2 + SLC); the
 // variants interleave, H4_ROUNDS replays each (30); us a call.
 static void bench_head4() {
   const char* hw = getenv("HEAD_W");
-  const Npy w = npy_load(hw ? hw : std::string(getenv("HOME")) + "/dsgb10-data/kerneltests/head_w.npy");
+  const Npy w = npy_load(hw ? hw : std::string(getenv("HOME")) + "/spark_tp4-data/kerneltests/head_w.npy");
   const int N = (int)w.shape[0], K = (int)w.shape[1];
   const size_t rb = (size_t)N * K * 2;
   uint8_t *nat, *W;

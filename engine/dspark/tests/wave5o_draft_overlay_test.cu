@@ -1,4 +1,4 @@
-// Wave 5 Track O formal GPU & security invariant test for DSDO v1 (`DSGB10_DRAFT_OVERLAY`).
+// Wave 5 Track O formal GPU & security invariant test for DSDO v1 (`SPARK_TP4_DRAFT_OVERLAY`).
 // Small GPU footprint (< 64 MiB): safe to run alongside the live serving cluster.
 #include <cassert>
 #include <cstdint>

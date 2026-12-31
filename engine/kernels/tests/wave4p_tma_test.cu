@@ -312,7 +312,7 @@ int main(int argc, char** argv) {
       fprintf(stderr, "FAIL: gemm_fp8_p override parity mismatches=%llu max_abs=%g\n", r.mismatches, r.max_abs);
       ++failures;
     } else {
-      printf("gemm_fp8_p DSGB10_PF_TMA override (0 vs 1): EXACT BITWISE PASS (0 diff)\n");
+      printf("gemm_fp8_p SPARK_TP4_PF_TMA override (0 vs 1): EXACT BITWISE PASS (0 diff)\n");
     }
   }
 

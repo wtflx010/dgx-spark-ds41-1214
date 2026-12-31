@@ -2,7 +2,7 @@
 # Verify-length policies on the DSpark reference run (prose): per step, the confidence head's survival
 # S_j = prod_{i<=j} sigmoid(conf_i) and the number of leading drafts the golden tokens accept. Step cost:
 # C(rows) linear between the runner's 19.4 ms (1 row) and 37.3 ms (6 rows), plus the draft pass D.
-# usage: verify_policy.py REF_DIR [DRAFT_MS]   (e.g. /data/dsgb10/dspark/prose 3.2)
+# usage: verify_policy.py REF_DIR [DRAFT_MS]   (e.g. /data/spark_tp4/dspark/prose 3.2)
 import array
 import ast
 import math

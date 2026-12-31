@@ -1,8 +1,8 @@
 // Wave 5 Phase F:
 //   1. Bit-exact lossless FP8X MXFP8 x FP8X -> BF16 decode GEMV declarations (paired with dsk::fp8x_encode /
-//      dsk::fp8x_check / dsk::gemv_fp8x_f32 in gemv_fp8.cu & dsk.h) for DSGB10_FP8X live wiring.
+//      dsk::fp8x_check / dsk::gemv_fp8x_f32 in gemv_fp8.cu & dsk.h) for SPARK_TP4_FP8X live wiring.
 //   2. Boot-time activation-weighted Hessian {e0, e0-1, e0-2} ue8m0 + mathematically exact RMSNorm-folded AWQ
-//      channel scaling (DSGB10_AWQ_SCALES, DSGB10_AWQ_DUMP, DSGB10_AWQ_DUMP_N, DSGB10_AWQ_ALPHA) + W5AWQ1 I/O.
+//      channel scaling (SPARK_TP4_AWQ_SCALES, SPARK_TP4_AWQ_DUMP, SPARK_TP4_AWQ_DUMP_N, SPARK_TP4_AWQ_ALPHA) + W5AWQ1 I/O.
 #pragma once
 
 #include <cmath>
@@ -211,9 +211,9 @@ inline bool w5awq_load(const std::string& path, W5AwqData& out, std::string* err
   return true;
 }
 
-// Parse DSGB10_AWQ_ALPHA (default 0.5, clamped to [0.0, 2.0]).
+// Parse SPARK_TP4_AWQ_ALPHA (default 0.5, clamped to [0.0, 2.0]).
 inline float awq_alpha_exp() {
-  const char* e = std::getenv("DSGB10_AWQ_ALPHA");
+  const char* e = std::getenv("SPARK_TP4_AWQ_ALPHA");
   if (!e || !e[0]) return 0.5f;
   const float p = std::strtof(e, nullptr);
   if (!std::isfinite(p) || p < 0.f) return 0.f;

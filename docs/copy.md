@@ -1,6 +1,6 @@
 # Copy drafts, the `prediction` request field, and exact wide steps
 
-Status: in the tree behind `DSGB10_COPY` (engine) and `--prediction` (front-end). Both default to off; with them
+Status: in the tree behind `SPARK_TP4_COPY` (engine) and `--prediction` (front-end). Both default to off; with them
 unset the engine runs the graphs, steps and commands of a build without this feature. The served set of variables
 is in the README's "run it" block.
 
@@ -26,7 +26,7 @@ Measured on 4x DGX Spark (TP4, 1M context, 16 slots), one request at a time, dec
 
 Texts are identical in every row (the logit bits of every emitted token were compared: 0 of 219,356 differ).
 Several rewrites in flight at once gain almost nothing: a copy window is only used in a step that holds ONE request
-(`DSGB10_COPY_SHARED=0`), so that steps shared by several users stay exactly the steps of before.
+(`SPARK_TP4_COPY_SHARED=0`), so that steps shared by several users stay exactly the steps of before.
 
 ## The `prediction` field
 
@@ -49,21 +49,21 @@ steps; the plain wide body (17..64 rows: prefill GEMMs, `moe_prefill`) is not, a
 (the separate RMSNorm launch sums in another order than the fused 8-row kernels). So copy steps get bodies of
 their own:
 
-- `DSGB10_EXACT_SOLO=mask` (bit i = the wide bucket `ops::wide_bucket_rows(i)`: 20, 24, 28, 32, 40, 48, 56, 64 rows).
+- `SPARK_TP4_EXACT_SOLO=mask` (bit i = the wide bucket `ops::wide_bucket_rows(i)`: 20, 24, 28, 32, 40, 48, 56, 64 rows).
   The batch step graph is captured as in a build without copy drafts, node for node. Verify steps that carry a copy
   window of ONE request run a separate copy step graph: bodies of 1..8 rows (the kernels of before) plus one body
   per bucket of the mask, captured with the exact kernels, plus the copy tail (long accepts, carry repair).
-- `DSGB10_NORM_EXACT=1` and `DSGB10_WIDE_EXACT=95` select the exact kernels and, with the mask set, act in those
+- `SPARK_TP4_NORM_EXACT=1` and `SPARK_TP4_WIDE_EXACT=95` select the exact kernels and, with the mask set, act in those
   bodies ONLY: the RMSNorm sums in the fused kernels' order, and every family of the step (attention GEMMs, wo_a +
   wo_b, gate, MoE, Engram) runs row-group kernels that keep the decode kernels' arithmetic and read each weight once.
 - The layout (`spec_batch.h copy_fit`, the same function on device and host) keeps a one-request step to row counts
   that have an exact body: at most 8 rows, or a bucket of the mask. With mask 136 a copy grows 8 -> 32 -> 64 rows and
   a one-request step of 9..16 rows never runs.
-- The expert re-routing (`DSGB10_OEA`) never applies to a step whose rows are one request's.
+- The expert re-routing (`SPARK_TP4_OEA`) never applies to a step whose rows are one request's.
 
 Unit proof: `test_kernels DIR rg` (every row-group kernel against 8-row calls, bit for bit, at 9 / 16 / 17 / 32 / 48 /
 64 rows). Engine proof without a service: a teacher-forced session at R rows a step must print the `samples hash` of
-the 1-row run (`--mode batch --batch-tf --setenv DSGB10_TF_SESSROWS=1 --batch-rows R --steps S`, R x S constant).
+the 1-row run (`--mode batch --batch-tf --setenv SPARK_TP4_TF_SESSROWS=1 --batch-rows R --steps S`, R x S constant).
 
 ## Pieces
 
@@ -74,8 +74,8 @@ the 1-row run (`--mode batch --batch-tf --setenv DSGB10_TF_SESSROWS=1 --batch-ro
 | layout | `model/spec_batch.h` `spec_copy_pick`, `spec_batch_layout`, `copy_fit` | on the device: a window is used when its token at the entry's first row equals the real token there. The host replays the same function for the rows' Engram lookups and dies if the device laid out other rows |
 | long accepts, carries | `model/spec.cu` `k_copy_acc`, `k_copy_next`, `k_copy_save`, `k_copy_repair` | accepts longer than 8 rows; the compressor carry written back after a wide step of one entry |
 | one request alone | `server/cmd.cpp` `copy_loop` | the speculative loop until `COPY_ENTER` tokens repeat a source, then copy steps, back when copying stops |
-| changes of step kind | `DSGB10_COPY_SW=1` | a change waits for the queued step and uses its tokens, no token is fed twice; an unproductive visit to copy steps ends at its first step without a copy, and doubles the match the next visit needs (up to 8x) |
-| prompt on every rank | `serve.cpp`, `DSGB10_COPY_DELTA=1` | every rank's matcher needs the prompt; only the tokens the ranks' history of the slot does not hold are sent, with a hash of the rest. A rank whose history differs dies with `copy delta: ...` (as the engine dies on a layout mismatch) rather than draft from another text |
+| changes of step kind | `SPARK_TP4_COPY_SW=1` | a change waits for the queued step and uses its tokens, no token is fed twice; an unproductive visit to copy steps ends at its first step without a copy, and doubles the match the next visit needs (up to 8x) |
+| prompt on every rank | `serve.cpp`, `SPARK_TP4_COPY_DELTA=1` | every rank's matcher needs the prompt; only the tokens the ranks' history of the slot does not hold are sent, with a hash of the rest. A rank whose history differs dies with `copy delta: ...` (as the engine dies on a layout mismatch) rather than draft from another text |
 | protocol | `common/frontend_protocol.h`, `frontend/src/protocol.rs` | `kFlagPrediction = 16`: the prediction's ids follow `prompt[]` (before an image part), their count in `SubmitHeader::reserved`. Only requests with a prediction set it |
 
 ## Variables
@@ -84,26 +84,26 @@ Engine (`--setenv`, the same on every rank). "served" is the value in the README
 
 | variable | default | served | meaning |
 |---|---|---|---|
-| `DSGB10_COPY` | 0 | 1 | 1: on. 0 / unset: the graphs, steps and commands of before |
-| `DSGB10_COPY_ROWS` | 16 | 64 | rows of a step at most when one request copies |
-| `DSGB10_COPY_SHARED` | = ROWS | 0 | the same when several requests share the step; 0: no copy window in a shared step |
-| `DSGB10_COPY_ENTER` | 16 | 32 | one request alone: matched tokens that move it to copy steps |
-| `DSGB10_COPY_SW` | 0 | 1 | cheap changes of step kind (above) |
-| `DSGB10_COPY_DELTA` | 0 | 1 | the prompt's delta to the other ranks (above) |
-| `DSGB10_EXACT_SOLO` | 0 | 136 | mask of wide buckets with an exact body for one-request steps (136 = 32 and 64 rows) |
-| `DSGB10_NORM_EXACT` | 0 | 1 | RMSNorm in the fused kernels' order (with the mask: in the exact bodies only) |
-| `DSGB10_WIDE_EXACT` | 0 | 95 | bits 1 attention GEMMs, 2 wo_a + wo_b, 4 gate, 8 MoE, 16 Engram through the decode kernels' arithmetic; + 64: the row-group kernels (each weight read once) |
-| `DSGB10_WIDE_EXACT_MT` | 1 | 2 | wo_b's row-group kernel with two tiles of weight rows per warp (the same bits) |
-| `DSGB10_COPY_LOG` | 0 | 1 | a `copy:` line per request that ran alone, in rank 0's log |
-| `DSGB10_COPY_MATCH` | 8 | - | tokens that must match before a copy is offered |
-| `DSGB10_COPY_N0` | 15 | - | drafts of the first copy step; a copy accepted whole doubles it |
-| `DSGB10_COPY_RESET` | 0 | - | after a rejected copy: back to N0 (0) or half the width (1) |
-| `DSGB10_COPY_MODE` | 0 | - | 1: only when the draft module's own gated drafts agree with the copy |
-| `DSGB10_COPY_EXIT` | 24 | - | one request alone: steps without a copy that move a productive visit back |
-| `DSGB10_COPY_BACKOFF` | 1 | - | each copy in a row that is not accepted whole doubles the match the next one needs |
-| `DSGB10_COPY_MINTOK` | 0 | - | a reply's first N tokens never copy |
-| `DSGB10_OEA_SOLO` | 0 | - | 1: re-route one-request steps of 9+ rows too (lossy for copy steps; do not set) |
-| `DSGB10_BITS_LOG`, `DSGB10_TF_SESSROWS`, `DSGB10_TF_SOLO`, `DSGB10_R16_EXACT`, `DSGB10_WIDE_EXACT_GQ` | unset | - | test hooks |
+| `SPARK_TP4_COPY` | 0 | 1 | 1: on. 0 / unset: the graphs, steps and commands of before |
+| `SPARK_TP4_COPY_ROWS` | 16 | 64 | rows of a step at most when one request copies |
+| `SPARK_TP4_COPY_SHARED` | = ROWS | 0 | the same when several requests share the step; 0: no copy window in a shared step |
+| `SPARK_TP4_COPY_ENTER` | 16 | 32 | one request alone: matched tokens that move it to copy steps |
+| `SPARK_TP4_COPY_SW` | 0 | 1 | cheap changes of step kind (above) |
+| `SPARK_TP4_COPY_DELTA` | 0 | 1 | the prompt's delta to the other ranks (above) |
+| `SPARK_TP4_EXACT_SOLO` | 0 | 136 | mask of wide buckets with an exact body for one-request steps (136 = 32 and 64 rows) |
+| `SPARK_TP4_NORM_EXACT` | 0 | 1 | RMSNorm in the fused kernels' order (with the mask: in the exact bodies only) |
+| `SPARK_TP4_WIDE_EXACT` | 0 | 95 | bits 1 attention GEMMs, 2 wo_a + wo_b, 4 gate, 8 MoE, 16 Engram through the decode kernels' arithmetic; + 64: the row-group kernels (each weight read once) |
+| `SPARK_TP4_WIDE_EXACT_MT` | 1 | 2 | wo_b's row-group kernel with two tiles of weight rows per warp (the same bits) |
+| `SPARK_TP4_COPY_LOG` | 0 | 1 | a `copy:` line per request that ran alone, in rank 0's log |
+| `SPARK_TP4_COPY_MATCH` | 8 | - | tokens that must match before a copy is offered |
+| `SPARK_TP4_COPY_N0` | 15 | - | drafts of the first copy step; a copy accepted whole doubles it |
+| `SPARK_TP4_COPY_RESET` | 0 | - | after a rejected copy: back to N0 (0) or half the width (1) |
+| `SPARK_TP4_COPY_MODE` | 0 | - | 1: only when the draft module's own gated drafts agree with the copy |
+| `SPARK_TP4_COPY_EXIT` | 24 | - | one request alone: steps without a copy that move a productive visit back |
+| `SPARK_TP4_COPY_BACKOFF` | 1 | - | each copy in a row that is not accepted whole doubles the match the next one needs |
+| `SPARK_TP4_COPY_MINTOK` | 0 | - | a reply's first N tokens never copy |
+| `SPARK_TP4_OEA_SOLO` | 0 | - | 1: re-route one-request steps of 9+ rows too (lossy for copy steps; do not set) |
+| `SPARK_TP4_BITS_LOG`, `SPARK_TP4_TF_SESSROWS`, `SPARK_TP4_TF_SOLO`, `SPARK_TP4_R16_EXACT`, `SPARK_TP4_WIDE_EXACT_GQ` | unset | - | test hooks |
 
 Front-end: `--prediction` (off: the field is ignored), `--prediction-max N` (65536 tokens).
 
@@ -115,8 +115,8 @@ Front-end: `--prediction` (off: the field is ignored), `--prediction-max N` (655
   has held its longest prompt (about 0.2 GB a rank at 4 x 1M + 12 x 128K).
 - First token of a follow-up turn: equal on average (within 2 ms); one shape (the third turn of a 77K-token
   conversation) was 3 ms later in 3 of 3 pairs.
-- One `copy:` line per request in rank 0's log with `DSGB10_COPY_LOG=1`.
+- One `copy:` line per request in rank 0's log with `SPARK_TP4_COPY_LOG=1`.
 - While several requests share steps a reply's wording can differ from its solo reply, as without the feature
-  (`DSGB10_OEA` re-routes experts in shared steps of 9+ rows); copy drafts change when a request's steps happen.
+  (`SPARK_TP4_OEA` re-routes experts in shared steps of 9+ rows); copy drafts change when a request's steps happen.
 - A new way to die, by design: `copy delta: ...` when a rank's slot history differs from rank 0's (never seen in
   test, including soaks with cancellations, 16-user bursts and slot reuse).

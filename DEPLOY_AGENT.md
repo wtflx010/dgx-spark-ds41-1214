@@ -12,10 +12,10 @@ This document is written for a coding agent (**Claude Code / Codex / Cursor / an
 
 - **Model**: `deepseek-ai/DeepSeek-V4.1-Flash-1214` native weights (native MXFP4 routed experts + MXFP8 dense/activations + BF16/FP32 core layers + native FP8/FP4 KV cache). **Zero added quantization, zero expert pruning, zero lossy skipping**: `ENABLE_OEA=0`, `CED_MIN_SKIP=0`, `RELAX=0` by default.
 - **Context slots**: **`16 × 1M` full-context slots** (`--max-ctx 1048576 --slots 16 --big-slots 16 --store-min-avail-gib 1.5`), about `14.00 GiB/node` of KV, with `3003 MHz` GPU clock lock, IRQ affinity, and `0 MiB` swap across all four nodes.
-- **Local NVMe KV cache pool**: **`128 GiB` per node** on local PCIe 5.0 ×4 NVMe (`--disk-gib 128`, 4 nodes = **`512 GiB`** cluster pool, stored under `~/dsgb10/spill`). **Inform the user** that this allocates up to `128 GiB` of local disk per node as a persistent L2 KV cache; override with `DISK_GIB=<N>`.
-- **Engine**: `dsgb10_rank` (CUDA 13.5, FULL-LTO) with native W73 `16U4_ALIGN16B` MoE, branchless PTX `FP8H-P2144` and lossless `BF16X` gate, `WS128` TMA prefill, `1214` confidence MLP, and dynamic RoCEv2 GID auto-probe. Frontend `dsfront` (Rust, axum/tokio) serves the OpenAI / Anthropic / Responses / SGLang routes.
-- **Endpoint**: `http://<rank0-ip>:8888` (loopback by default; add a private management address with `DSGB10_ADDR`).
-- **Optional**: ConnectX-7 hardware ASIC hairpin forwarding (`networking/cx7-hairpin.service`, `DSGB10_RING_DIRECT=3`); vision encoder sidecar (`127.0.0.1:18950`).
+- **Local NVMe KV cache pool**: **`128 GiB` per node** on local PCIe 5.0 ×4 NVMe (`--disk-gib 128`, 4 nodes = **`512 GiB`** cluster pool, stored under `~/spark_tp4/spill`). **Inform the user** that this allocates up to `128 GiB` of local disk per node as a persistent L2 KV cache; override with `DISK_GIB=<N>`.
+- **Engine**: `spark-tp4-rank` (CUDA 13.5, FULL-LTO) with native W73 `16U4_ALIGN16B` MoE, branchless PTX `FP8H-P2144` and lossless `BF16X` gate, `WS128` TMA prefill, `1214` confidence MLP, and dynamic RoCEv2 GID auto-probe. Frontend `spark-tp4-front` (Rust, axum/tokio) serves the OpenAI / Anthropic / Responses / SGLang routes.
+- **Endpoint**: `http://<rank0-ip>:8888` (loopback by default; add a private management address with `SPARK_TP4_ADDR`).
+- **Optional**: ConnectX-7 hardware ASIC hairpin forwarding (`networking/cx7-hairpin.service`, `SPARK_TP4_RING_DIRECT=3`); vision encoder sidecar (`127.0.0.1:18950`).
 
 ---
 
@@ -37,9 +37,9 @@ Checklist:
    - Rank 0 (download + convert host): at least **550 GB** free if downloading the full raw checkpoint (~476 GiB), plus **260 GB** for runtime files (`~72 GiB` `rank0.dsw` + Engram shards + `128 GiB` KV spill).
    - Ranks 1–3: at least **260 GB** free each.
 3. **CUDA 13.5 runtime compatibility**:
-   - `dsgb10_rank` statically links CUDA Runtime 13.5 (`libcudart_static`).
+   - `spark-tp4-rank` statically links CUDA Runtime 13.5 (`libcudart_static`).
    - If `nvidia-smi` reports driver **`>= 620.x`**: native driver works directly.
-   - If `nvidia-smi` reports **`580.x`** (stock DGX OS): install user-space `cuda-compat-13-5` (`libcuda.so.1` >= 620) into `~/cuda135/compat` on **all 4 nodes** (never replaces the host kernel driver). `serve-tp4-ring-cu135.sh` auto-detects `~/cuda135/compat` (or override with `DSGB10_CUDA_LIB=/path/to/compat`).
+   - If `nvidia-smi` reports **`580.x`** (stock DGX OS): install user-space `cuda-compat-13-5` (`libcuda.so.1` >= 620) into `~/cuda135/compat` on **all 4 nodes** (never replaces the host kernel driver). `serve-tp4-ring-cu135.sh` auto-detects `~/cuda135/compat` (or override with `SPARK_TP4_CUDA_LIB=/path/to/compat`).
 4. **Toolchain on rank 0**: CUDA Toolkit 13.5 (`nvcc` targeting `sm_121a`), CMake ≥ 3.28, GCC/G++ 13+, `libibverbs-dev`, `liburing-dev`, Rust stable (`cargo` 1.82+).
 
 ---
@@ -52,7 +52,7 @@ cd ~/dgx-spark-ds41-1214
 
 # Engine (CUDA 13.5, FULL-LTO, TP=4)
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" -DDSGB10_LTO=FULL
+  -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" -DSPARK_TP4_LTO=FULL
 cmake --build engine/build -j20
 
 # Frontend (Rust)
@@ -60,8 +60,8 @@ cmake --build engine/build -j20
 ```
 
 Resulting binaries:
-- `engine/build/server/dsgb10_rank` — TP=4 engine
-- `frontend/target/release/dsfront` — HTTP/SSE frontend
+- `engine/build/server/spark-tp4-rank` — TP=4 engine
+- `frontend/target/release/spark-tp4-front` — HTTP/SSE frontend
 - `engine/build/weights/dsw_convert`, `dsw_verify`, `dsw_patch` — weight conversion/verification
 - `engine/build/engram/engram_pack` — Engram shard packing
 - `engine/build/comm/ring_test` — RDMA ring verification
@@ -74,20 +74,20 @@ NODES=(rank0-host rank1-host rank2-host rank3-host)
 umask 077
 
 for h in "${NODES[@]}"; do
-  ssh "$h" 'mkdir -p ~/dsgb10/{bin,hairpin,weights,engram,spill,logs,service}'
+  ssh "$h" 'mkdir -p ~/spark_tp4/{bin,hairpin,weights,engram,spill,logs,service}'
 done
 
-if [ ! -f ~/dsgb10/api-key ]; then
-  openssl rand -hex 24 > ~/dsgb10/api-key
-  chmod 600 ~/dsgb10/api-key
+if [ ! -f ~/spark_tp4/api-key ]; then
+  openssl rand -hex 24 > ~/spark_tp4/api-key
+  chmod 600 ~/spark_tp4/api-key
 fi
 ```
 
-Copy the compiled binaries to each node's `~/dsgb10/bin` (or let `service.sh` copy them from the build tree at start):
+Copy the compiled binaries to each node's `~/spark_tp4/bin` (or let `service.sh` copy them from the build tree at start):
 
 ```bash
 for h in "${NODES[@]}"; do
-  scp engine/build/server/dsgb10_rank frontend/target/release/dsfront "$h:~/dsgb10/bin/"
+  scp engine/build/server/spark-tp4-rank frontend/target/release/spark-tp4-front "$h:~/spark_tp4/bin/"
 done
 ```
 
@@ -98,8 +98,8 @@ done
 Copy the fleet template and edit it for your topology:
 
 ```bash
-cp fleet/homelab.conf ~/dsgb10/fleet.conf
-$EDITOR ~/dsgb10/fleet.conf
+cp fleet/homelab.conf ~/spark_tp4/fleet.conf
+$EDITOR ~/spark_tp4/fleet.conf
 ```
 
 `fleet/homelab.conf` documents every key: RDMA devices (`NEXT_DEV*`, `PREV_DEV*`, `GID_INDEX`), per-rank addresses (`RANK<r>_NEXT_IP*`, `RANK<r>_PREV_IP*`), SSH targets, weight/Engram/hashmap/spill paths, and `RING_LOCK`. The engine and the shell scripts read the same file.
@@ -114,14 +114,14 @@ engine/server/ring.sh engine/build/comm/ring_test
 On a switchless 4-node ring, optionally enable persistent ConnectX-7 hardware ASIC hairpin forwarding (see [docs/HAIRPIN.md](docs/HAIRPIN.md)):
 
 ```bash
-bash networking/generate-hairpin-conf.sh ~/dsgb10/fleet.conf ~/dsgb10/hairpin/hairpin.conf
+bash networking/generate-hairpin-conf.sh ~/spark_tp4/fleet.conf ~/spark_tp4/hairpin/hairpin.conf
 for h in "${NODES[@]}"; do
-  scp networking/setup-nic-hairpin.sh networking/cx7-hairpin.service ~/dsgb10/hairpin/hairpin.conf "$h:~/dsgb10/hairpin/"
-  ssh "$h" 'chmod 755 ~/dsgb10/hairpin/setup-nic-hairpin.sh && sudo bash ~/dsgb10/hairpin/setup-nic-hairpin.sh up'
+  scp networking/setup-nic-hairpin.sh networking/cx7-hairpin.service ~/spark_tp4/hairpin/hairpin.conf "$h:~/spark_tp4/hairpin/"
+  ssh "$h" 'chmod 755 ~/spark_tp4/hairpin/setup-nic-hairpin.sh && sudo bash ~/spark_tp4/hairpin/setup-nic-hairpin.sh up'
 done
 ```
 
-`serve-tp4-ring-cu135.sh` auto-detects `cx7_tx_tag` via `ENABLE_HAIRPIN=auto` and enables `DSGB10_RING_DIRECT=3`; without hairpin it falls back to the 16-slice cut-through ring.
+`serve-tp4-ring-cu135.sh` auto-detects `cx7_tx_tag` via `ENABLE_HAIRPIN=auto` and enables `SPARK_TP4_RING_DIRECT=3`; without hairpin it falls back to the 16-slice cut-through ring.
 
 ---
 
@@ -147,19 +147,19 @@ fi
 
 ### 4.2 Build the Engram hash map and per-rank `.dsw` files
 
-Check each rank's configured paths in `~/dsgb10/fleet.conf` first. Reuse verified weights, shards, and hash maps when present.
+Check each rank's configured paths in `~/spark_tp4/fleet.conf` first. Reuse verified weights, shards, and hash maps when present.
 
 ```bash
 # Engram hash map (Python 3.12; validates the known SHA-256)
-python3.12 engine/engram/py/make_hashmap_stdlib.py "$CKPT" "$HOME/dsgb10/engram/engram_hashmap.bin"
+python3.12 engine/engram/py/make_hashmap_stdlib.py "$CKPT" "$HOME/spark_tp4/engram/engram_hashmap.bin"
 
 # Per-rank weight files (~72 GiB each) and Engram shards
 for r in 0 1 2 3; do
-  mkdir -p "$HOME/dsgb10/engram-r${r}"
+  mkdir -p "$HOME/spark_tp4/engram-r${r}"
   engine/build/weights/dsw_convert --ckpt "$CKPT" --rank "$r" \
-    --out "$HOME/dsgb10/weights/rank${r}.dsw" --threads 8 --mem-gib 6
-  engine/build/weights/dsw_verify --ckpt "$CKPT" --file "$HOME/dsgb10/weights/rank${r}.dsw"
-  engine/build/engram/engram_pack "$CKPT" "$HOME/dsgb10/engram-r${r}" "$r"
+    --out "$HOME/spark_tp4/weights/rank${r}.dsw" --threads 8 --mem-gib 6
+  engine/build/weights/dsw_verify --ckpt "$CKPT" --file "$HOME/spark_tp4/weights/rank${r}.dsw"
+  engine/build/engram/engram_pack "$CKPT" "$HOME/spark_tp4/engram-r${r}" "$r"
 done
 ```
 
@@ -188,23 +188,23 @@ done
 
 ## 6. Start the Service (`:8888`)
 
-> **Disk notice**: the launcher opens all **`16 × 1M`** slots and allocates **`128 GiB`** of local NVMe per node (`--disk-gib 128`) under `~/dsgb10/spill` as the persistent `io_uring` KV cache pool. Tell the user; override with `DISK_GIB=<N>`.
+> **Disk notice**: the launcher opens all **`16 × 1M`** slots and allocates **`128 GiB`** of local NVMe per node (`--disk-gib 128`) under `~/spark_tp4/spill` as the persistent `io_uring` KV cache pool. Tell the user; override with `DISK_GIB=<N>`.
 
 ```bash
 CKPT="$CKPT" \
 MODEL_NAME="${MODEL_NAME:-deepseek-v4.1-flash-1214}" \
-DSGB10_ADDR="${DSGB10_ADDR:-127.0.0.1}" \
-DSGB10_PORT="${DSGB10_PORT:-8888}" \
-DSGB10_ENCODING=1214 \
+SPARK_TP4_ADDR="${SPARK_TP4_ADDR:-127.0.0.1}" \
+SPARK_TP4_PORT="${SPARK_TP4_PORT:-8888}" \
+SPARK_TP4_ENCODING=1214 \
 MAX_TOKENS=262144 \
 DISK_GIB=128 \
 ENGRAM_PREFAULT=1 \
 ENABLE_OEA=0 \
-DSGB10_PD_POLICY=auto \
+SPARK_TP4_PD_POLICY=auto \
 ./scripts/serve-tp4-ring-cu135.sh start
 ```
 
-This wraps `engine/server/service.sh`, which starts ranks 1–3 over SSH and supervises the engine and `dsfront` on rank 0. Check status:
+This wraps `engine/server/service.sh`, which starts ranks 1–3 over SSH and supervises the engine and `spark-tp4-front` on rank 0. Check status:
 
 ```bash
 ./scripts/serve-tp4-ring-cu135.sh status
@@ -217,12 +217,12 @@ This wraps `engine/server/service.sh`, which starts ranks 1–3 over SSH and sup
 ```bash
 set +x
 local_api() {
-  printf 'Authorization: Bearer %s\n' "$(cat "$HOME/dsgb10/api-key")" | curl -fsS --noproxy '*' -H @- "$@"
+  printf 'Authorization: Bearer %s\n' "$(cat "$HOME/spark_tp4/api-key")" | curl -fsS --noproxy '*' -H @- "$@"
 }
 
 # 1. Service status & RAM session store (expect >= 9 GiB/rank, 0 restarts)
 ./scripts/serve-tp4-ring-cu135.sh status
-grep -E "session store:" ~/dsgb10/service/logs/rank.0.log | tail -n 5
+grep -E "session store:" ~/spark_tp4/service/logs/rank.0.log | tail -n 5
 
 # 2. /v1/models + --encoding 1214 control-token isolation check
 MODEL_NAME=$(local_api http://127.0.0.1:8888/v1/models | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])') || exit 1

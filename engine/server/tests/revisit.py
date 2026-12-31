@@ -5,7 +5,7 @@ conversations after it, so that the server evicts it (with a disk tier: spills i
 user turn, timed at the client to its first token. The same conversation sent again with another first
 line, so that the front-end finds no session to continue, gives the cold prefill to compare with.
 
-  python3 engine/server/tests/revisit.py --key-file ~/dsgb10-data/dev-api-key [--sizes 32000,150000]
+  python3 engine/server/tests/revisit.py --key-file ~/spark_tp4-data/dev-api-key [--sizes 32000,150000]
 
 Run it against a server whose store keeps little (e.g. --session-gib 0.5) so that one session pushes the
 other out; rank 0's log says where each revisit came from ("back from disk", "reused N (end)").

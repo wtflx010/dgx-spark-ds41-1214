@@ -1,14 +1,14 @@
 #!/bin/bash
 # abserve.sh <binary> <label> <spec|k1> <out dir> [server args...]: one server session of an engine A/B, run
 # under the ring (ring.sh or a job of parts, PREEMPT=0; at most ~9 minutes): <binary> serving on its own socket
-# (SOCK, default /tmp/dsgb10-kernels.sock) with production's arguments (--max-ctx 262144; serve's defaults: CED,
+# (SOCK, default /tmp/spark_tp4-kernels.sock) with production's arguments (--max-ctx 262144; serve's defaults: CED,
 # drafts on the FP8 drafter head) but no disk tier, and --no-spec for k1, plus the server args (e.g. --no-l2pf,
 # or --setenv NAME=VALUE); abload.py's workload through the socket; then a planned stop. Writes
 # <out>/ab_<label>_server.log, ab_<label>.log, ab_<label>.json (abcmp.py's input).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 R=$(cd "$HERE/../../.." && pwd)
-SOCK=${SOCK:-/tmp/dsgb10-kernels.sock}
+SOCK=${SOCK:-/tmp/spark_tp4-kernels.sock}
 B=$1
 LB=$2
 M=$3

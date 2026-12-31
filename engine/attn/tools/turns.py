@@ -6,7 +6,7 @@ session, each the last prompt + its output + new tokens (+200, +2000, +8000), th
 the start (default golden/synth270k, 270,000 tokens). Prints one row per request: rid, label, prompt, cached,
 the client's time to first token and total ms, the server's prefill ms, tokens out (tab-separated, `row`
 first; tjoin.py joins them with the server's turn lines). --sock: the server's socket (the test server's
-default, /tmp/dsgb10-engine.sock)."""
+default, /tmp/spark_tp4-engine.sock)."""
 import argparse
 import os
 import sys
@@ -16,8 +16,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from serve_test import Engine, load_npy_i32  # noqa: E402
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--sock', default='/tmp/dsgb10-engine.sock')
-ap.add_argument('--tokens', default='/data/dsgb10/golden/synth270k/tokens.npy')
+ap.add_argument('--sock', default='/tmp/spark_tp4-engine.sock')
+ap.add_argument('--tokens', default='/data/spark_tp4/golden/synth270k/tokens.npy')
 ap.add_argument('n', type=int, nargs='*')
 args = ap.parse_args()
 T = load_npy_i32(args.tokens)

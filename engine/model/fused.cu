@@ -548,7 +548,7 @@ void allreduce_bulk_hc(const comm::DevChannel& ch, const void* part, bool f32, b
                        const float* post, const float* comb, const float* pre, bf16* stream, bf16* yraw, bf16* sub,
                        cudaStream_t s) {
   static const int blocks = [] {
-    int b = getenv("DSGB10_WIDE_AR_BLOCKS") ? atoi(getenv("DSGB10_WIDE_AR_BLOCKS")) : 32;
+    int b = getenv("SPARK_TP4_WIDE_AR_BLOCKS") ? atoi(getenv("SPARK_TP4_WIDE_AR_BLOCKS")) : 32;
     return b < 1 ? 1 : b > 48 ? 48 : b;
   }();
   const bool wire_bf16 = !f32 || bf16_wire;
@@ -763,12 +763,12 @@ void mix_ranks(const float* mix, int R, const float* scale, const float* base, f
 
 // =================================================================================================
 // Wave 5 Phase G: Single-Launch 40-SM Cooperative Persistent AllReduce-Sum + mHC + RMSNorm + MXFP8 / H_32 Quant
-// (DSGB10_FUSED_AR_MHC=1 default, M <= kLowRows = 8, zero intermediate yraw / y_norm DRAM roundtrips)
+// (SPARK_TP4_FUSED_AR_MHC=1 default, M <= kLowRows = 8, zero intermediate yraw / y_norm DRAM roundtrips)
 // =================================================================================================
 namespace {
 
-int g_w5g_fused_override = -1;       // -1: read DSGB10_FUSED_AR_MHC (default 1), 0: unfused, 1: fused
-int g_w5g_fused_wide_override = -1;  // -1: read DSGB10_FUSED_AR_MHC_WIDE (default 1 when fused_ar_mhc_enabled), 0/1
+int g_w5g_fused_override = -1;       // -1: read SPARK_TP4_FUSED_AR_MHC (default 1), 0: unfused, 1: fused
+int g_w5g_fused_wide_override = -1;  // -1: read SPARK_TP4_FUSED_AR_MHC_WIDE (default 1 when fused_ar_mhc_enabled), 0/1
 
 
 // Bit-exact hc_post + hc_comb + hc_pre on 4 contiguous columns (kF32 path); supports in-place stream == res.
@@ -1487,7 +1487,7 @@ void launch_fused_ar_mhc_rmsnorm_quant(const comm::DevChannel& ch, const void* p
     CUDA_CHECK(cudaGetLastError());
     return;
   }
-  // Exact unfused fallback (DSGB10_FUSED_AR_MHC=0 or R > kLowRows).
+  // Exact unfused fallback (SPARK_TP4_FUSED_AR_MHC=0 or R > kLowRows).
   bf16* yraw_tmp = yraw_opt ? yraw_opt : (y_norm_opt ? y_norm_opt : w5g_unfused_yraw_scratch(R));
   launch_allreduce_hc<kF32, kMixes>(ch, part, R, chunks, nchunks, scale, base, res, pre, post, comb, stream, yraw_tmp,
                                     sub_opt, s);
@@ -1499,7 +1499,7 @@ void launch_fused_ar_mhc_rmsnorm_quant(const comm::DevChannel& ch, const void* p
 bool fused_ar_mhc_enabled() {
   if (g_w5g_fused_override >= 0) return g_w5g_fused_override != 0;
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_FUSED_AR_MHC");
+    const char* e = std::getenv("SPARK_TP4_FUSED_AR_MHC");
     return !e || std::atoi(e) != 0;
   }();
   return on;
@@ -1511,7 +1511,7 @@ bool fused_ar_mhc_wide_enabled() {
   if (!fused_ar_mhc_enabled()) return false;
   if (g_w5g_fused_wide_override >= 0) return g_w5g_fused_wide_override != 0;
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_FUSED_AR_MHC_WIDE");
+    const char* e = std::getenv("SPARK_TP4_FUSED_AR_MHC_WIDE");
     return !e || std::atoi(e) != 0;
   }();
   return on;
@@ -1533,7 +1533,7 @@ void allreduce_bulk_hc_rmsnorm_quant(const comm::DevChannel& ch, const void* par
   const uint32_t row_bytes = (uint32_t)kDim * (wire_bf16 ? 2u : 4u);
   if (fused_ar_mhc_wide_enabled() && ch.cap >= row_bytes) {
     static const int blocks = [] {
-      int b = getenv("DSGB10_WIDE_AR_BLOCKS") ? atoi(getenv("DSGB10_WIDE_AR_BLOCKS")) : 32;
+      int b = getenv("SPARK_TP4_WIDE_AR_BLOCKS") ? atoi(getenv("SPARK_TP4_WIDE_AR_BLOCKS")) : 32;
       return b < 1 ? 1 : b > 48 ? 48 : b;
     }();
     const uint32_t chunk =

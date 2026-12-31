@@ -1077,11 +1077,11 @@ __global__ void __launch_bounds__(256, 1) attn_cluster_kernel(AttnArgs a) {
   w4q::cluster_wait();
 }
 
-// DSGB10_CLUSTER_ATTN: 0=off (default), 1=C=4 for rows<=8 & nblocks>=4, 2=C=2, 4=C=4,
+// SPARK_TP4_CLUSTER_ATTN: 0=off (default), 1=C=4 for rows<=8 & nblocks>=4, 2=C=2, 4=C=4,
 // 3=selective cold long-context C=4 (rows 4..8, ckv.cap>=16384, nblocks>=16).
 static int cluster_attn_mode() {
   static const int mode = [] {
-    const char* e = std::getenv("DSGB10_CLUSTER_ATTN");
+    const char* e = std::getenv("SPARK_TP4_CLUSTER_ATTN");
     if (!e || !*e) return 0;
     return std::atoi(e);
   }();
@@ -1126,7 +1126,7 @@ void sparse_attn(const uint16_t* q_pre, const int* pos, WinBounds wb, int rows, 
   a.out_s = out_s;
   a.po = scratch.o;
   a.pml = scratch.ml;
-  // Wave 5 Phase G: Speculative k+1 Sparse KV-Page L2 Prefetch (DSGB10_KV_L2_PREFETCH=1, kv_len >= 16384).
+  // Wave 5 Phase G: Speculative k+1 Sparse KV-Page L2 Prefetch (SPARK_TP4_KV_L2_PREFETCH=1, kv_len >= 16384).
   // Pure L2 cache hint via kernels/l2pf.cu::k_kv_page_l2_prefetch; never modifies attention output (0-bit diff).
   if (rows > 0 && rows <= kMaxDecodeRows && kmax > 0 && topk && ckv.kv && ckv.sc && ckv.cap >= 8192 &&
       w5g_kv_prefetch_enabled() && w5g_l2pf_kv_pages_impl != nullptr) {

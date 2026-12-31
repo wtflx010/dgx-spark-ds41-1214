@@ -28,21 +28,21 @@ using namespace detail;
 
 namespace detail {
 
-// wide64 (docs/wide64.md): DSGB10_WIDE=W (kDecodeRows < W <= kMaxRows) lets batch spec steps reach W rows through the
+// wide64 (docs/wide64.md): SPARK_TP4_WIDE=W (kDecodeRows < W <= kMaxRows) lets batch spec steps reach W rows through the
 // wide bodies; unset or <= kDecodeRows: the steps stay within kDecodeRows (the build of before wide64).
 int spec_wide_rows() {
   static const int w = [] {
-    const char* e = getenv("DSGB10_WIDE");
+    const char* e = getenv("SPARK_TP4_WIDE");
     int v = e ? atoi(e) : 0;
     return v > kDecodeRows ? std::min(v, kMaxRows) : 0;
   }();
   return w;
 }
 int spec_row_cap() { return spec_wide_rows() ? spec_wide_rows() : kDecodeRows; }
-// copy drafts (spec.h, server/copy.h): DSGB10_COPY=1
+// copy drafts (spec.h, server/copy.h): SPARK_TP4_COPY=1
 bool spec_copy_env() {
   static const bool on = [] {
-    const char* e = getenv("DSGB10_COPY");
+    const char* e = getenv("SPARK_TP4_COPY");
     return e && atoi(e) > 0;
   }();
   return on;
@@ -50,15 +50,15 @@ bool spec_copy_env() {
 bool spec_copy_shared_env() {
   static const bool on = [] {
     if (!spec_copy_env()) return false;
-    const char* e = getenv("DSGB10_COPY_SHARED");
+    const char* e = getenv("SPARK_TP4_COPY_SHARED");
     return !e || !*e || atoi(e) != 0;
   }();
   return on;
 }
-// wide64: DSGB10_DRAFT1=T (> dspark::kBatchEnts): batch steps of T or more entries draft them in one pass
+// wide64: SPARK_TP4_DRAFT1=T (> dspark::kBatchEnts): batch steps of T or more entries draft them in one pass
 int draft1_min() {
   static const int t = [] {
-    const char* e = getenv("DSGB10_DRAFT1");
+    const char* e = getenv("SPARK_TP4_DRAFT1");
     const int v = e ? atoi(e) : 0;
     return v > dspark::batch_ents() ? std::min(v, (int)dspark::kWideEnts) : 0;
   }();
@@ -254,7 +254,7 @@ __global__ void k_spec_in(const ops::StepIn* ring, uint32_t* counter, const ops:
   }
 }
 
-// stack4 (DSGB10_MH_DUMP, data collection only): the step's rows of main_hidden (the rejected rows' too) into the
+// stack4 (SPARK_TP4_MH_DUMP, data collection only): the step's rows of main_hidden (the rejected rows' too) into the
 // pinned ring's slot of this step, for the host to write out (cmd.cpp).
 __global__ void k_mh_dump(const uint16_t* mh, const ops::StepIn* in, uint16_t* buf) {
   const int r = blockIdx.x;
@@ -264,7 +264,7 @@ __global__ void k_mh_dump(const uint16_t* mh, const ops::StepIn* in, uint16_t* b
   for (int i = threadIdx.x; i < dspark::kMainK; i += blockDim.x) d[i] = s[i];
 }
 
-// blk7 (DSGB10_DRAFT_DYN=L): which draft pass this step runs: the long block after a step that accepted at least L
+// blk7 (SPARK_TP4_DRAFT_DYN=L): which draft pass this step runs: the long block after a step that accepted at least L
 // drafts (the text is being predicted well), else the model's own 5 rows.
 __global__ void k_spec_dyn(const ops::SpecState* ss, cudaGraphConditionalHandle h, int L) {
   if (threadIdx.x == 0) cudaGraphSetConditional(h, ss->count - 1 >= L ? 1u : 0u);
@@ -719,17 +719,17 @@ __host__ __device__ inline int pick_wide_nd(int S, int def_nd, const WideNd& w) 
 }
 WideNd parse_wide_nd(int def_nd) {
   WideNd w{};
-  const char* e = getenv("DSGB10_DRAFT_WIDE_ND");
+  const char* e = getenv("SPARK_TP4_DRAFT_WIDE_ND");
   if (!e || !*e) return w;
   const char* p = e;
   while (*p && w.n < 4) {
     int th = 0, nd = 0, used = 0;
     if (std::sscanf(p, "%d:%d%n", &th, &nd, &used) != 2 || th < 1 || nd < 1 || nd > def_nd)
-      die("spec: DSGB10_DRAFT_WIDE_ND=%s (expected T1:N1[,T2:N2] with 1 <= N <= %d)", e, def_nd);
+      die("spec: SPARK_TP4_DRAFT_WIDE_ND=%s (expected T1:N1[,T2:N2] with 1 <= N <= %d)", e, def_nd);
     w.t[w.n] = th, w.nd[w.n] = nd, ++w.n;
     p += used;
     if (*p == ',') ++p;
-    else if (*p) die("spec: DSGB10_DRAFT_WIDE_ND=%s", e);
+    else if (*p) die("spec: SPARK_TP4_DRAFT_WIDE_ND=%s", e);
   }
   return w;
 }
@@ -891,7 +891,7 @@ __global__ void k_spec_in_batch(const ops::StepIn* ring, uint32_t* counter, cons
     s_ndb_s = ndb_s;
     *counter += 1;
     int body = dev_spec_body(d->rows);  // wide64: a bucket's body past kDecodeRows
-    // copy drafts (DSGB10_EXACT_SOLO): a wide step of ONE entry's rows (a copy step) takes its bucket's exact body
+    // copy drafts (SPARK_TP4_EXACT_SOLO): a wide step of ONE entry's rows (a copy step) takes its bucket's exact body
     if (cgm) {  // the copy graph: bodies 0 .. xbase - 1 run 1 .. xbase rows, then the exact buckets of the mask
       if (d->rows <= xbase) {
         body = d->rows - 1;
@@ -956,7 +956,7 @@ __global__ void k_spec_gate_batch_all(const ops::StepIn* in, ops::SpecState* ss,
     const int maxk = min(min(ops::kDrafts, in->scap[k]), in->spos_end[k] - 1 - P);
     const float thresh = in->sthresh[k];
     if (in->rbudget > kDecodeRows && in->wide_use_thresh) {
-      // Wide steps: let all drafts >= DSGB10_WIDE_THRESH reach the global wide cost-ratio optimizer so free pad rows pack 100%.
+      // Wide steps: let all drafts >= SPARK_TP4_WIDE_THRESH reach the global wide cost-ratio optimizer so free pad rows pack 100%.
       while (n < maxk && surv[n] >= thresh) ++n;
     } else if (in->gate == ops::kGateRatio) {
       float e = 1.f, best = 1.f / in->step_ms[0];
@@ -1354,7 +1354,7 @@ class RingComm final : public dspark::Comm {
   }
   void all_reduce(const void* src, bool f32, uint16_t* dst, size_t n, cudaStream_t s) override {
     if (n > (size_t)dspark::kWideRows * dspark::kDim) die("spec: all_reduce of %zu", n);
-    static const bool war = getenv("DSGB10_WIDE_AR") && atoi(getenv("DSGB10_WIDE_AR")) != 0;
+    static const bool war = getenv("SPARK_TP4_WIDE_AR") && atoi(getenv("SPARK_TP4_WIDE_AR")) != 0;
     if (!f32) {
       if (n * 2 > ch_.cap || (war && n >= (size_t)32 * dspark::kDim))
         comm::allreduce_bulk_bf16(ch_, static_cast<const bf16*>(src), reinterpret_cast<bf16*>(dst), n, s);
@@ -1410,7 +1410,7 @@ class RingComm final : public dspark::Comm {
 
 bool WidePingPong::env_on() {
   static const bool on = [] {
-    const char* e = getenv("DSGB10_WIDE_PINGPONG");
+    const char* e = getenv("SPARK_TP4_WIDE_PINGPONG");
     return e && atoi(e) != 0;
   }();
   return on;
@@ -1418,7 +1418,7 @@ bool WidePingPong::env_on() {
 
 int WidePingPong::env_min() {
   static const int m = [] {
-    const char* e = getenv("DSGB10_WIDE_PINGPONG_MIN");
+    const char* e = getenv("SPARK_TP4_WIDE_PINGPONG_MIN");
     const int v = (e && *e) ? atoi(e) : 64;
     return v < 2 ? 2 : v;
   }();
@@ -1781,7 +1781,7 @@ void Model::Impl::bind_spec(dsw::WeightFile& wf, const dsw::WeightFile* draft) {
   spec = std::make_unique<Spec>();
   Spec& sp = *spec;
   sp.comm = std::make_unique<RingComm>(ch);
-  if (sc) sp.comm->set_pf(sc);  // DSGB10_L2PF "d:" budgets (default: nothing launched)
+  if (sc) sp.comm->set_pf(sc);  // SPARK_TP4_L2PF "d:" budgets (default: nothing launched)
   sp.rope = dalloc<float2>((size_t)(opt.max_ctx + 8) * 32);
   attn::rope_table_build(sp.rope, opt.max_ctx + 8, false, st);
   // the drafter's mHC projections and router rows whole on every rank (dspark.h BlockW): 9 collectives fewer
@@ -1808,7 +1808,7 @@ void Model::Impl::bind_spec(dsw::WeightFile& wf, const dsw::WeightFile* draft) {
     uint8_t* s = dalloc<uint8_t>((size_t)dspark::kVocabRank * kDim / 1024);
     dspark::head_fp8(dw.head, q, s, st);
     dw.head8 = q, dw.head8_s = s;
-    cert_setup(dw.head, q, s);  // stack4: the certified head's bounds (DSGB10_CERT), while the head is raw
+    cert_setup(dw.head, q, s);  // stack4: the certified head's bounds (SPARK_TP4_CERT), while the head is raw
     if (opt.draft_head4) {  // the MXFP4 head from it, then the FP8 copy goes
       uint8_t* q4 = dalloc<uint8_t>((size_t)dspark::kVocabRank * kDim / 2);
       uint8_t* s4 = dalloc<uint8_t>((size_t)dspark::kVocabRank * kDim / 32);
@@ -1817,14 +1817,14 @@ void Model::Impl::bind_spec(dsw::WeightFile& wf, const dsw::WeightFile* draft) {
         std::printf("draft head as MXFP4: %ld of %d groups under a scale above sim_fp4's (its e4m3 rounding)\n",
                     moved, dspark::kVocabRank * kDim / 32);
       dw.head4 = q4, dw.head4_s = s4;
-      // stack4: DSGB10_HEAD4_C1=1 keeps the FP8 copy for the batch passes (dspark.cu draft_batch_head): the MXFP4 head
+      // stack4: SPARK_TP4_HEAD4_C1=1 keeps the FP8 copy for the batch passes (dspark.cu draft_batch_head): the MXFP4 head
       // then serves one-session drafts only, and steps of several sessions draft as without --draft-head4
-      static const bool keep8 = getenv("DSGB10_HEAD4_C1") && atoi(getenv("DSGB10_HEAD4_C1")) != 0;
+      static const bool keep8 = getenv("SPARK_TP4_HEAD4_C1") && atoi(getenv("SPARK_TP4_HEAD4_C1")) != 0;
       if (keep8) {
         sp.whole.push_back(q), sp.whole.push_back(s);
         if (rank == 0) std::printf("draft head: MXFP4 for one-session drafts, the FP8 copy kept for batch passes\n");
       } else {
-        if (cert.on) die("model: DSGB10_CERT needs the FP8 head copy kept (DSGB10_HEAD4_C1=1 with --draft-head4)");
+        if (cert.on) die("model: SPARK_TP4_CERT needs the FP8 head copy kept (SPARK_TP4_HEAD4_C1=1 with --draft-head4)");
         dw.head8 = dw.head8_s = nullptr;
         sync();
         CUDA_CHECK(cudaFree(q));
@@ -1908,25 +1908,25 @@ void Model::Impl::bind_spec(dsw::WeightFile& wf, const dsw::WeightFile* draft) {
   sp.draft = std::make_unique<dspark::Draft>(dw, rank, sp.comm.get(), sp.rope, nunits);
   sp.draft->use_slot(cur_unit);
   if (opt.tree_probe) sp.draft->enable_probe();
-  // stack4: DSGB10_CF_MLP=FILE (dspark::kCfWords fp32 words; the same file on every rank, or the start dies) turns the
-  // learned confidence gate of one-session drafts on; DSGB10_CF_DBG=1|2: measurement only (dspark.h enable_cf)
-  if (const char* cf = getenv("DSGB10_CF_MLP"); cf && *cf) {
+  // stack4: SPARK_TP4_CF_MLP=FILE (dspark::kCfWords fp32 words; the same file on every rank, or the start dies) turns the
+  // learned confidence gate of one-session drafts on; SPARK_TP4_CF_DBG=1|2: measurement only (dspark.h enable_cf)
+  if (const char* cf = getenv("SPARK_TP4_CF_MLP"); cf && *cf) {
     std::string path = cf;
     if (path.rfind("~/", 0) == 0 && getenv("HOME")) path = std::string(getenv("HOME")) + path.substr(1);
     std::vector<float> w(dspark::kCfWords + 1);
     FILE* f = std::fopen(path.c_str(), "rb");
     const size_t n = f ? std::fread(w.data(), 4, w.size(), f) : 0;
     if (f) std::fclose(f);
-    if (n != (size_t)dspark::kCfWords) die("spec: DSGB10_CF_MLP=%s: %zu words, not %d", path.c_str(), n, dspark::kCfWords);
+    if (n != (size_t)dspark::kCfWords) die("spec: SPARK_TP4_CF_MLP=%s: %zu words, not %d", path.c_str(), n, dspark::kCfWords);
     uint32_t h = 2166136261u;
     for (size_t i = 0; i < n * 4; ++i) h = (h ^ reinterpret_cast<const uint8_t*>(w.data())[i]) * 16777619u;
-    const int dbg = getenv("DSGB10_CF_DBG") ? atoi(getenv("DSGB10_CF_DBG")) : 0;
+    const int dbg = getenv("SPARK_TP4_CF_DBG") ? atoi(getenv("SPARK_TP4_CF_DBG")) : 0;
     sp.draft->enable_cf(w.data(), dbg);
     std::fprintf(stderr, "spec: rank %d: confidence MLP %s (hash %08x, dbg %d) for one-session drafts\n", rank, path.c_str(), h, dbg);
   }
-  // couple: DSGB10_GCOUPLE=Td[,Td2,..] (the drafter temperature factor per depth, the last one repeats; unset or 0: off):
-  // sessions on the Gumbel path (DSGB10_GSAMPLE; ops::kSampGumbel) get Gumbel-coupled drafts (dspark.h)
-  if (const char* e = getenv("DSGB10_GCOUPLE"); e && *e && atof(e) > 0.) {
+  // couple: SPARK_TP4_GCOUPLE=Td[,Td2,..] (the drafter temperature factor per depth, the last one repeats; unset or 0: off):
+  // sessions on the Gumbel path (SPARK_TP4_GSAMPLE; ops::kSampGumbel) get Gumbel-coupled drafts (dspark.h)
+  if (const char* e = getenv("SPARK_TP4_GCOUPLE"); e && *e && atof(e) > 0.) {
     static_assert(sizeof(dspark::NoiseSamp) == sizeof(ops::StepSamp) && offsetof(dspark::NoiseSamp, seed) == offsetof(ops::StepSamp, seed) &&
                   offsetof(dspark::NoiseSamp, temperature) == offsetof(ops::StepSamp, temperature) &&
                   offsetof(dspark::NoiseSamp, top_k) == offsetof(ops::StepSamp, top_k) && dspark::kNoiseGumbel == ops::kSampGumbel,
@@ -1936,21 +1936,21 @@ void Model::Impl::bind_spec(dsw::WeightFile& wf, const dsw::WeightFile* draft) {
     for (const char* p = e; n < dspark::kDraft && *p;) {
       char* end = nullptr;
       const float v = std::strtof(p, &end);
-      if (end == p || !(v > 0.f) || v > 4.f) die("spec: DSGB10_GCOUPLE=%s: Td[,Td2,..], each in (0, 4]", e);
+      if (end == p || !(v > 0.f) || v > 4.f) die("spec: SPARK_TP4_GCOUPLE=%s: Td[,Td2,..], each in (0, 4]", e);
       td[n++] = v;
       p = *end == ',' ? end + 1 : end;
-      if (*end && *end != ',') die("spec: DSGB10_GCOUPLE=%s", e);
+      if (*end && *end != ',') die("spec: SPARK_TP4_GCOUPLE=%s", e);
     }
     for (int j = n; j < dspark::kDraft; ++j) td[j] = td[n - 1];
-    if (!in_d) die("spec: DSGB10_GCOUPLE before the step input exists");
+    if (!in_d) die("spec: SPARK_TP4_GCOUPLE before the step input exists");
     sp.draft->set_couple(reinterpret_cast<const dspark::NoiseSamp*>(in_d->samp), td);
     if (rank == 0)
-      std::fprintf(stderr, "spec: coupled drafts for sessions on the Gumbel path (DSGB10_GCOUPLE): Td %.3g %.3g %.3g %.3g %.3g %.3g %.3g\n",
+      std::fprintf(stderr, "spec: coupled drafts for sessions on the Gumbel path (SPARK_TP4_GCOUPLE): Td %.3g %.3g %.3g %.3g %.3g %.3g %.3g\n",
                    td[0], td[1], td[2], td[3], td[4], td[5], td[6]);
   }
   static_assert(kDecodeRows <= dspark::kMaxHidden, "a batch spec step's rows fit the draft module's main_hidden tap");
   sp.mh = dalloc<uint16_t>((size_t)kMaxRows * dspark::kMainK);
-  if (const char* e = getenv("DSGB10_MH_DUMP"); e && *e && rank == (getenv("DSGB10_MH_RANK") ? atoi(getenv("DSGB10_MH_RANK")) : 3))
+  if (const char* e = getenv("SPARK_TP4_MH_DUMP"); e && *e && rank == (getenv("SPARK_TP4_MH_RANK") ? atoi(getenv("SPARK_TP4_MH_RANK")) : 3))
     sp.mhd = halloc<uint16_t>((size_t)ops::kOutSlots * kMaxSessRows * dspark::kMainK);
   sp.ss = dalloc<ops::SpecState>(ops::kMaxSess);  // [0] the one-session step's; B3's entries' [k]
   sp.bents = std::min({ops::kMaxSess, nslots, spec_wide_rows() ? ops::kMaxSess : kMaxSpecEnts});  // wide64: 16
@@ -1973,7 +1973,7 @@ void Model::Impl::bind_spec(dsw::WeightFile& wf, const dsw::WeightFile* draft) {
     CUDA_CHECK(cudaMemsetAsync(sp.clp, 0, 16 * sizeof(int), st));
     CUDA_CHECK(cudaMemsetAsync(sp.csave, 0, (size_t)3 * 2 * kMaxRows * kHead * sizeof(float), st));
     if (rank == 0)
-      std::printf("spec: copy drafts on (DSGB10_COPY): batch spec steps take copy windows, up to %d rows a step\n",
+      std::printf("spec: copy drafts on (SPARK_TP4_COPY): batch spec steps take copy windows, up to %d rows a step\n",
                   spec_row_cap());
   }
   // the prefill's seed rows, sized for a 4096-row chunk with snapshots every 1024 (768 rows in 96
@@ -1982,25 +1982,25 @@ void Model::Impl::bind_spec(dsw::WeightFile& wf, const dsw::WeightFile* draft) {
   sp.pf_mh = dalloc<uint16_t>((size_t)kRanks * sp.pf_rows * dspark::kMainK);
   sp.pf_acc = dalloc<int>(2 * (size_t)sp.pf_groups);
   sp.pf_acc_h = halloc<int>(2 * (size_t)sp.pf_groups);
-  // Wave 5 Track C: opt-in async main_hidden overlap (DSGB10_DRAFT_ASYNC_MH=1)
-  if (const char* e = getenv("DSGB10_DRAFT_ASYNC_MH"); e && atoi(e) != 0) {
+  // Wave 5 Track C: opt-in async main_hidden overlap (SPARK_TP4_DRAFT_ASYNC_MH=1)
+  if (const char* e = getenv("SPARK_TP4_DRAFT_ASYNC_MH"); e && atoi(e) != 0) {
     sp.mh_async_on = true;
     CUDA_CHECK(cudaStreamCreateWithFlags(&sp.mh_st, cudaStreamNonBlocking));
     CUDA_CHECK(cudaEventCreateWithFlags(&sp.mh_ev_fork, cudaEventDisableTiming));
     CUDA_CHECK(cudaEventCreateWithFlags(&sp.mh_ev_done, cudaEventDisableTiming));
     if (rank == 0)
-      std::printf("spec: DSGB10_DRAFT_ASYNC_MH=1 (async main_hidden quant+proj overlap behind Layer 39/LM-head)\n");
+      std::printf("spec: SPARK_TP4_DRAFT_ASYNC_MH=1 (async main_hidden quant+proj overlap behind Layer 39/LM-head)\n");
   }
-  // Wave 5 Track C: opt-in dual micro-batch compute/comm ping-pong (DSGB10_WIDE_PINGPONG=1)
+  // Wave 5 Track C: opt-in dual micro-batch compute/comm ping-pong (SPARK_TP4_WIDE_PINGPONG=1)
   if (WidePingPong::env_on()) {
     sp.pingpong = std::make_unique<WidePingPong>();
     if (rank == 0)
-      std::printf("spec: DSGB10_WIDE_PINGPONG=1 (min_rows=%d, dual priority-stream micro-batch ping-pong)\n",
+      std::printf("spec: SPARK_TP4_WIDE_PINGPONG=1 (min_rows=%d, dual priority-stream micro-batch ping-pong)\n",
                   WidePingPong::env_min());
   }
   // Wave 5 Phase H: Solo Jump-Forward override buffer (48 B pinned; 0 overhead when unused)
   sp.jf_ov_h = halloc<Spec::JfSoloOverride>(1);
-  // Wave 5 Phase H: Live EcoSpec solo sibling tree execution state (opt-in DSGB10_ECOSPEC=1; 0 effect when 0)
+  // Wave 5 Phase H: Live EcoSpec solo sibling tree execution state (opt-in SPARK_TP4_ECOSPEC=1; 0 effect when 0)
   if (dspark::EcoSpecCfg::get().on) {
     sp.eco_on = true;
     sp.eco_shadow_u_d = dalloc<int>(1);
@@ -2033,7 +2033,7 @@ void Model::Impl::bind_spec(dsw::WeightFile& wf, const dsw::WeightFile* draft) {
     CUDA_CHECK(cudaMemcpyAsync(sp.eco_kv_d, &hkv, sizeof(hkv), cudaMemcpyHostToDevice, st));
     if (rank == 0) {
       const auto& ec = dspark::EcoSpecCfg::get();
-      std::printf("spec: DSGB10_ECOSPEC=1 live solo sibling execution armed (min_p=%.3f, max_ms=%.3f, kLowRows=%d)\n",
+      std::printf("spec: SPARK_TP4_ECOSPEC=1 live solo sibling execution armed (min_p=%.3f, max_ms=%.3f, kLowRows=%d)\n",
                   ec.min_sib_prob, ec.max_marginal_ms, ops::kLowRows);
     }
   }
@@ -2200,7 +2200,7 @@ cudaGraphExec_t Model::Impl::spec_graph(int ctx) {
   // the step's session's windows (every entry of its slot table holds its slot)
   const int* slot = nunits > 1 ? in_d->slot : nullptr;
   sp.draft->accept(sp.mh, &sp.ss->count, &sp.ss->pos0, st, slot, nullptr, nullptr, sp.mh_async_on && !sp.eco_on);
-  static const int dynL = getenv("DSGB10_DRAFT_DYN") ? atoi(getenv("DSGB10_DRAFT_DYN")) : 0;
+  static const int dynL = getenv("SPARK_TP4_DRAFT_DYN") ? atoi(getenv("SPARK_TP4_DRAFT_DYN")) : 0;
   if (dynL > 0 && dspark::draft_rows() > dspark::kDraftModel) {  // blk7: a switch over two draft passes (5 rows / the long block)
     cudaGraphConditionalHandle hd;
     CUDA_CHECK(cudaGraphConditionalHandleCreate(&hd, g, 0, 0));
@@ -2224,7 +2224,7 @@ cudaGraphExec_t Model::Impl::spec_graph(int ctx) {
       CUDA_CHECK(cudaStreamEndCapture(st, &cap));
     }
     CUDA_CHECK(cudaStreamBeginCaptureToGraph(st, g, &dsw, nullptr, 1, mode));
-    if (rank == 0 && !sp.quiet) std::printf("spec: draft pass by step (DSGB10_DRAFT_DYN=%d): %d rows after %d accepted drafts, else %d\n", dynL, dspark::draft_rows(), dynL, dspark::kDraftModel);
+    if (rank == 0 && !sp.quiet) std::printf("spec: draft pass by step (SPARK_TP4_DRAFT_DYN=%d): %d rows after %d accepted drafts, else %d\n", dynL, dspark::draft_rows(), dynL, dspark::kDraftModel);
   } else {
     sp.draft->draft(&sp.ss->bonus, st, slot);
   }
@@ -2233,9 +2233,9 @@ cudaGraphExec_t Model::Impl::spec_graph(int ctx) {
     k_probe_out<<<1, 128, 0, st>>>(in_d, sp.draft->probe_out(), out_h);
   }
   static const float think_thresh = [] {
-    const char* te = getenv("DSGB10_THINK_EXACT");
+    const char* te = getenv("SPARK_TP4_THINK_EXACT");
     if ((te ? atoi(te) : 1) & 1) {
-      const char* e = getenv("DSGB10_THINK_THRESH");
+      const char* e = getenv("SPARK_TP4_THINK_THRESH");
       return e ? (float)atof(e) : 0.0f;
     }
     return 0.f;
@@ -2272,7 +2272,7 @@ cudaGraphExec_t Model::Impl::spec_graph(int ctx) {
 // > 1; the one-session graph above is not touched.
 cudaGraphExec_t Model::Impl::spec_batch_graph(int ctx, bool cg) {
   Spec& sp = *spec;
-  // copy drafts: with DSGB10_EXACT_SOLO the batch step graph is the graph of a build without copy drafts, node for node, and
+  // copy drafts: with SPARK_TP4_EXACT_SOLO the batch step graph is the graph of a build without copy drafts, node for node, and
   // verify steps that carry a copy window (one entry on) run a graph of their own (cg): the bodies such a step can
   // take (1..kLowRows rows; the exact wide buckets) and the copy tail. Without the variable: one graph, as before.
   const bool two = sp.copy && exact_solo() != 0;
@@ -2296,11 +2296,11 @@ cudaGraphExec_t Model::Impl::spec_batch_graph(int ctx, bool cg) {
   // captures N switch bodies only; --bgraph-noif runs the entries' accepts without if nodes (every entry's,
   // on or not: a check of the graph's structure, not of the outputs); --bgraph-check runs every entry's
   // one-session draft after the pass and counts the words that differ (k_spec_draft_check)
-  // wide64 (DSGB10_WIDE=W, W > kDecodeRows): after the bodies of 1..16 rows, one per wide bucket up to W rows
+  // wide64 (SPARK_TP4_WIDE=W, W > kDecodeRows): after the bodies of 1..16 rows, one per wide bucket up to W rows
   const int wide = spec_wide_rows();
   const int nwide = wide > kDecodeRows ? ops::spec_body(wide) - kDecodeRows + 1 : 0;
   const int bodies = opt.bgraph_bodies > 0 ? std::min(kDecodeRows, opt.bgraph_bodies) : kDecodeRows + nwide;
-  // copy drafts (DSGB10_EXACT_SOLO): after them, an exact body for each wide bucket of the mask (one-entry steps)
+  // copy drafts (SPARK_TP4_EXACT_SOLO): after them, an exact body for each wide bucket of the mask (one-entry steps)
   const int xall = (1 << std::min(nwide, 24)) - 1;  // copy_on>>8 holds 24 exact-solo bucket bits (avoids 1<<32+ UB)
   const int xmask = (opt.bgraph_bodies > 0 || nwide == 0 || (two && !cg)) ? 0 : (exact_solo() & xall);
   const int pb = cg ? (int)dsk::kLowRows : bodies;  // the bodies of exact row counts (the copy graph: 1..kLowRows rows)
@@ -2308,10 +2308,10 @@ cudaGraphExec_t Model::Impl::spec_batch_graph(int ctx, bool cg) {
   for (int i = 0; i < std::min(ops::kNumWideBuckets, 24); ++i)
     if ((xmask >> i) & 1) xrows[xbodies++] = ops::wide_bucket_rows(i);
   const bool noif = opt.bgraph_noif, check = opt.bgraph_check;
-  const bool wide_acc = !cg && !noif && !check && (!getenv("DSGB10_WIDE_ACCEPT") || atoi(getenv("DSGB10_WIDE_ACCEPT")) != 0);
+  const bool wide_acc = !cg && !noif && !check && (!getenv("SPARK_TP4_WIDE_ACCEPT") || atoi(getenv("SPARK_TP4_WIDE_ACCEPT")) != 0);
   if (wide_acc && rank == 0 && gmap.empty())
-    std::printf("spec: DSGB10_WIDE_ACCEPT=1 (one-pass wide DSpark accept for R > %d)\n", kDecodeRows);
-  const int nbents = cg ? 1 : sp.bents;  // copy step graph (DSGB10_EXACT_SOLO) runs S==1 solo steps only
+    std::printf("spec: SPARK_TP4_WIDE_ACCEPT=1 (one-pass wide DSpark accept for R > %d)\n", kDecodeRows);
+  const int nbents = cg ? 1 : sp.bents;  // copy step graph (SPARK_TP4_EXACT_SOLO) runs S==1 solo steps only
   IfHandles hif{}, hchk{};
   hif.n = noif ? 0 : nbents;  // a handle per if node, no more: a handle no node uses is an error at instantiate
   for (int k = 0; k < hif.n; ++k) CUDA_CHECK(cudaGraphConditionalHandleCreate(&hif.h[k], g, 0, 0));
@@ -2321,7 +2321,7 @@ cudaGraphExec_t Model::Impl::spec_batch_graph(int ctx, bool cg) {
   CUDA_CHECK(cudaStreamBeginCaptureToGraph(st, g, nullptr, nullptr, 0, mode));
   const WideNd wn = parse_wide_nd(dspark::draft_rows_batch());
   if (wn.n > 0 && rank == 0 && gmap.empty()) {
-    std::fprintf(stderr, "spec: DSGB10_DRAFT_WIDE_ND adaptive batch draft rows (default %d):", dspark::draft_rows_batch());
+    std::fprintf(stderr, "spec: SPARK_TP4_DRAFT_WIDE_ND adaptive batch draft rows (default %d):", dspark::draft_rows_batch());
     for (int i = 0; i < wn.n; ++i) std::fprintf(stderr, " S>=%d->%d", wn.t[i], wn.nd[i]);
     std::fprintf(stderr, "\n");
   }
@@ -2346,7 +2346,7 @@ cudaGraphExec_t Model::Impl::spec_batch_graph(int ctx, bool cg) {
   for (int b = 0; b < pb + xbodies; ++b) {  // body b: b + 1 rows, or a wide bucket's rows (pad rows past the step's)
     const int R = b >= pb ? xrows[b - pb] : b < kDecodeRows ? b + 1 : ops::wide_bucket_rows(b - kDecodeRows);
     CUDA_CHECK(cudaStreamBeginCaptureToGraph(st, cp.conditional.phGraph_out[b], nullptr, nullptr, 0, mode));
-    g_xbody = b >= pb;  // copy drafts: the exact kernels (DSGB10_NORM_EXACT, DSGB10_WIDE_EXACT) in these bodies only
+    g_xbody = b >= pb;  // copy drafts: the exact kernels (SPARK_TP4_NORM_EXACT, SPARK_TP4_WIDE_EXACT) in these bodies only
     g_ctail = copyt;
     const bool use_pp = wide_acc && b < pb && R > kDecodeRows && sp.pingpong && WidePingPong::should_split(R);
     sp.mh_async_armed = (wide_acc && b < pb && R > kDecodeRows && sp.mh_async_on && !use_pp);
@@ -2378,7 +2378,7 @@ cudaGraphExec_t Model::Impl::spec_batch_graph(int ctx, bool cg) {
   mh_on = false;
   size_t nodes = 0;
   if (xbodies && rank == 0 && gmap.empty()) {
-    std::fprintf(stderr, "model: DSGB10_EXACT_SOLO=%d: %d exact bodies (", xmask, xbodies);
+    std::fprintf(stderr, "model: SPARK_TP4_EXACT_SOLO=%d: %d exact bodies (", xmask, xbodies);
     for (int i = 0; i < xbodies; ++i) std::fprintf(stderr, "%s%d", i ? ", " : "", xrows[i]);
     std::fprintf(stderr, " rows) for wide steps of one entry%s; every other step runs the bodies of before\n",
                  cg ? ", in the copy step graph (verify steps that carry a copy window)" : "");
@@ -2480,7 +2480,7 @@ cudaGraphExec_t Model::Impl::spec_batch_graph(int ctx, bool cg) {
     for (int S = 1; S <= nbents; ++S) {
       cudaGraph_t body = pp.conditional.phGraph_out[S - 1];
       CUDA_CHECK(cudaStreamBeginCaptureToGraph(st, body, nullptr, nullptr, 0, mode));
-      // wide64: DSGB10_DRAFT1=T: T or more entries draft in one pass (Draft::draft_batch_wide), not passes of 3
+      // wide64: SPARK_TP4_DRAFT1=T: T or more entries draft in one pass (Draft::draft_batch_wide), not passes of 3
       const int ndb_s = pick_wide_nd(S, dspark::draft_rows_batch(), wn);
       const int per = draft1_min() > 0 && S >= draft1_min() ? std::min(S, dspark::kWideEnts) : dspark::batch_ents();
       for (int c0 = 0; c0 < S; c0 += per) {
@@ -2633,7 +2633,7 @@ void Model::Impl::spec_fill(ops::StepIn& in, int mode, const SpecCfg& c) {
 }
 
 uint64_t Model::Impl::launch_spec(int R, int pos0, const int32_t* tokens, const Sampling& sp, const SpecCfg& c) {
-  dsk::l2pf_tune_tick();  // DSGB10_L2PF=@FILE
+  dsk::l2pf_tune_tick();  // SPARK_TP4_L2PF=@FILE
   if (!spec) die("model: launch_spec without bind_spec");
   const int pos_last = pos0 + R - 1;
   if (R < 1 || R > kMaxSessRows || pos0 < 0 || pos_last >= slot_ctx_[cur_slot])  // the switch has kMaxSessRows bodies
@@ -2665,7 +2665,7 @@ uint64_t Model::Impl::launch_spec(int R, int pos0, const int32_t* tokens, const 
 }
 
 uint64_t Model::Impl::launch_verify(const Sampling& sp, const SpecCfg& c, int pos_bound) {
-  dsk::l2pf_tune_tick();  // DSGB10_L2PF=@FILE
+  dsk::l2pf_tune_tick();  // SPARK_TP4_L2PF=@FILE
   if (!spec) die("model: launch_verify without bind_spec");
   if (pos_bound < 0) die("model: launch_verify(%d)", pos_bound);
   kv_ensure_step(cur_slot, pos_bound);
@@ -2754,12 +2754,12 @@ void Model::Impl::spec_fill_batch(ops::StepIn& in, int mode, const SpecBatch& b)
     in.sthresh[k] = has ? b.thresh[k] : 0.f;
   }
   in.rbudget = b.budget > 0 ? std::min(b.budget, spec_row_cap()) : 0;
-  static const float wsmin = getenv("DSGB10_WIDE_SMIN") ? (float)atof(getenv("DSGB10_WIDE_SMIN")) : 0.f;
+  static const float wsmin = getenv("SPARK_TP4_WIDE_SMIN") ? (float)atof(getenv("SPARK_TP4_WIDE_SMIN")) : 0.f;
   in.wsmin = wsmin;
   static const std::array<float, 7> wc = [] {
     // 4-arg: c0,c1,c2,c3; 6/7-arg: c0,c1,c2,c3,Bk,c4[,cs] (concave wide target + S*nd drafter offset)
     std::array<float, 7> c{26.f, 2.1f, 56.f, 1.6f, 0.f, 1.6f, 0.f};
-    if (const char* e = getenv("DSGB10_WIDE_COST")) {
+    if (const char* e = getenv("SPARK_TP4_WIDE_COST")) {
       const int got = std::sscanf(e, "%f,%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
       if (got < 6) c[4] = 0.f, c[5] = c[3], c[6] = 0.f;
       else if (got < 7) c[6] = 0.f;
@@ -2768,7 +2768,7 @@ void Model::Impl::spec_fill_batch(ops::StepIn& in, int mode, const SpecBatch& b)
   }();
   static const WideNd wn_cost = parse_wide_nd(dspark::draft_rows_batch());
   static const bool wide_thresh_set = [] {
-    const char* e = getenv("DSGB10_WIDE_THRESH");
+    const char* e = getenv("SPARK_TP4_WIDE_THRESH");
     return e && *e && atof(e) >= 0.0;
   }();
   int s_on_cnt = 0;
@@ -2781,7 +2781,7 @@ void Model::Impl::spec_fill_batch(ops::StepIn& in, int mode, const SpecBatch& b)
   for (int i = 0; i < 4; ++i) in.wcost[i] = wc[i];
   // copy drafts: the host's windows, for a verify step of a graph captured with them
   in.copy_on = spec->copy && mode == ops::kSpecVerify && b.copy_on ? 1 : 0;
-  if (in.copy_on) {  // copy drafts: solo exact bodies on S==1; multi-user shared copy on bgraphs when DSGB10_COPY_SHARED!=0
+  if (in.copy_on) {  // copy drafts: solo exact bodies on S==1; multi-user shared copy on bgraphs when SPARK_TP4_COPY_SHARED!=0
     int S = 0;
     for (int k = 0; k < ops::kMaxSess; ++k) S += in.sess_on[k] ? 1 : 0;
     if (S == 1 && in.sess_on[0]) in.copy_on |= exact_solo() << 8;
@@ -2823,7 +2823,7 @@ int Model::Impl::spec_batch_check(const SpecBatch& b, bool given) {
 }
 
 uint64_t Model::Impl::launch_spec_batch(const SpecBatch& b) {
-  dsk::l2pf_tune_tick();  // DSGB10_L2PF=@FILE
+  dsk::l2pf_tune_tick();  // SPARK_TP4_L2PF=@FILE
   spec_batch_check(b, true);
   const uint64_t n = n_steps;
   if (n >= (uint64_t)ops::kInSlots) wait_done(n - ops::kInSlots);
@@ -2863,7 +2863,7 @@ uint64_t Model::Impl::launch_spec_batch(const SpecBatch& b) {
 }
 
 uint64_t Model::Impl::launch_verify_batch(const SpecBatch& b) {
-  dsk::l2pf_tune_tick();  // DSGB10_L2PF=@FILE
+  dsk::l2pf_tune_tick();  // SPARK_TP4_L2PF=@FILE
   spec_batch_check(b, false);
   if (b.pos_bound < 0) die("model: launch_verify_batch(%d)", b.pos_bound);
   for (int k = 0; k < b.n; ++k)

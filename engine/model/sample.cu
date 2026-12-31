@@ -533,9 +533,9 @@ __global__ void __launch_bounds__(kThreads) k_sample(comm::DevChannel ch, const 
         if (w5b_opt && nu > 0) {
           w5b_handled = true;
         // Wave 5B opt-in sampling upgrades (STRICTLY OFF by default):
-        //   - Target-vs-DSpark plausibility-masked Contrastive Guidance (DSGB10_CONTRAST_ALPHA > 0)
-        //   - Entropy-Dynamic Temperature (DSGB10_EDT=1)
-        //   - min_p truncation (DSGB10_MIN_P > 0)
+        //   - Target-vs-DSpark plausibility-masked Contrastive Guidance (SPARK_TP4_CONTRAST_ALPHA > 0)
+        //   - Entropy-Dynamic Temperature (SPARK_TP4_EDT=1)
+        //   - min_p truncation (SPARK_TP4_MIN_P > 0)
         int exact = 0;
         while (exact < nu && uv[exact] > tx) ++exact;
         int n_cand = nu;
@@ -668,7 +668,7 @@ __global__ void __launch_bounds__(kThreads) k_sample(comm::DevChannel ch, const 
         }
         tok = ui[pick], val = uv[pick], lp = uv[pick] * invT - logZ;
       }
-      // c1fast + Wave 7A-2 (DSGB10_RELAX / DSGB10_RELAX_BATCH, lossy): row b + 1's draft becomes row b's
+      // c1fast + Wave 7A-2 (SPARK_TP4_RELAX / SPARK_TP4_RELAX_BATCH, lossy): row b + 1's draft becomes row b's
       // token when within the relax floor and passing the per-slot NOREP trigram + bigram-32 guard
       const bool is_batch = in->sbatch != 0;
       const float eff_relax = is_batch ? relax_b : relax;
@@ -1076,62 +1076,62 @@ static void sample_w5b_impl(const comm::DevChannel& ch, const float* logits, int
                             int w5b_max_units, const dsk::W5bSampCfg& cfg, const uint32_t* mask_pool,
                             int mask_slots) {
   static const bool dsml_exact = [] {
-    const char* e = getenv("DSGB10_DSML_EXACT");
+    const char* e = getenv("SPARK_TP4_DSML_EXACT");
     return !e || atoi(e) != 0;
   }();
   static const int think_exact_mask = [] {
-    const char* e = getenv("DSGB10_THINK_EXACT");
+    const char* e = getenv("SPARK_TP4_THINK_EXACT");
     int v = e ? atoi(e) : 1;
-    if (v) fprintf(stderr, "sample: DSGB10_THINK_EXACT=%d (exact/tight sampling inside <think>...</think>)\n", v);
+    if (v) fprintf(stderr, "sample: SPARK_TP4_THINK_EXACT=%d (exact/tight sampling inside <think>...</think>)\n", v);
     return v;
   }();
   static const float think_lpmin = [] {
-    const char* e = getenv("DSGB10_THINK_RELAX_P");
+    const char* e = getenv("SPARK_TP4_THINK_RELAX_P");
     return (e && atof(e) > 0.) ? (float)log(atof(e)) : 1.f;
   }();
   static const float think_gap = [] {
-    const char* e = getenv("DSGB10_THINK_RELAX_GAP");
+    const char* e = getenv("SPARK_TP4_THINK_RELAX_GAP");
     if (e && atof(e) > 0.) return (float)atof(e);
     return think_lpmin <= 0.f ? 0.5f : 0.f;
   }();
   const bool think_guard = (think_exact_mask & 1) != 0;
   int32_t* dstate = (dsml_exact || think_exact_mask != 0) ? dsml_state : nullptr;
-  // c1fast: DSGB10_RELAX=G (logit gap) and/or DSGB10_RELAX_P=P (the draft's probability floor); either on turns the
+  // c1fast: SPARK_TP4_RELAX=G (logit gap) and/or SPARK_TP4_RELAX_P=P (the draft's probability floor); either on turns the
   // relaxed accept on, both must hold when both are set
   static const float lpmin = [] {
-    const char* e = getenv("DSGB10_RELAX_P");
+    const char* e = getenv("SPARK_TP4_RELAX_P");
     return e && atof(e) > 0. ? (float)log(atof(e)) : -INFINITY;
   }();
   static const float relax_maxt = [] {
-    const char* e = getenv("DSGB10_RELAX_MAXT");
+    const char* e = getenv("SPARK_TP4_RELAX_MAXT");
     return e && atof(e) > 0. ? (float)atof(e) : 0.f;
   }();
   static const float relax_tgap = [] {
-    const char* e = getenv("DSGB10_RELAX_TGAP");
+    const char* e = getenv("SPARK_TP4_RELAX_TGAP");
     return e && atof(e) > 0. ? (float)atof(e) : 0.f;
   }();
   static const int norep = [] {
-    const char* e = getenv("DSGB10_RELAX_NOREP");
+    const char* e = getenv("SPARK_TP4_RELAX_NOREP");
     return e && atoi(e) > 0 ? atoi(e) : 0;
   }();
   static const float relax = [] {
-    const char* e = getenv("DSGB10_RELAX");
+    const char* e = getenv("SPARK_TP4_RELAX");
     float v = e ? (float)atof(e) : 0.f;
     if (!(v > 0.f) && lpmin > -INFINITY) v = INFINITY;
-    if (v > 0.f) fprintf(stderr, "sample: DSGB10_RELAX=%g DSGB10_RELAX_P lp>=%g maxT=%g tgap=%g norep=%d: one-session drafts accepted near the max (lossy)\n", v, lpmin, relax_maxt, relax_tgap, norep);
+    if (v > 0.f) fprintf(stderr, "sample: SPARK_TP4_RELAX=%g SPARK_TP4_RELAX_P lp>=%g maxT=%g tgap=%g norep=%d: one-session drafts accepted near the max (lossy)\n", v, lpmin, relax_maxt, relax_tgap, norep);
     return v;
   }();
   static const float lpmin_b = [] {
-    const char* e = getenv("DSGB10_RELAX_BATCH_P");
+    const char* e = getenv("SPARK_TP4_RELAX_BATCH_P");
     return e && atof(e) > 0. ? (float)log(atof(e)) : lpmin;
   }();
   static const float relax_b = [] {
-    const char* e = getenv("DSGB10_RELAX_BATCH");
+    const char* e = getenv("SPARK_TP4_RELAX_BATCH");
     if (!e || atoi(e) <= 0) return 0.f;
-    const char* eg = getenv("DSGB10_RELAX_BATCH_GAP");
+    const char* eg = getenv("SPARK_TP4_RELAX_BATCH_GAP");
     float v = (eg && atof(eg) > 0.) ? (float)atof(eg) : relax;
     if (!(v > 0.f) && lpmin_b > -INFINITY) v = INFINITY;
-    if (v > 0.f) fprintf(stderr, "sample: DSGB10_RELAX_BATCH=1 gap=%g lp>=%g maxT=%g tgap=%g norep=%d: batch drafts accepted near the max (lossy, per-slot norep)\n", v, lpmin_b, relax_maxt, relax_tgap, norep);
+    if (v > 0.f) fprintf(stderr, "sample: SPARK_TP4_RELAX_BATCH=1 gap=%g lp>=%g maxT=%g tgap=%g norep=%d: batch drafts accepted near the max (lossy, per-slot norep)\n", v, lpmin_b, relax_maxt, relax_tgap, norep);
     return v;
   }();
   if (max_rows < 1 || max_rows > kMaxRows)
@@ -1190,18 +1190,18 @@ void sample(const comm::DevChannel& ch, const float* logits, int vocab0, const S
             int32_t* dsml_state) {
   static const dsk::W5bSampCfg env_cfg = [] {
     dsk::W5bSampCfg c{};
-    if (const char* e = getenv("DSGB10_EDT")) c.edt_on = atoi(e) != 0;
-    if (const char* e = getenv("DSGB10_EDT_TMIN"); e && *e) c.edt_tmin = (float)atof(e);
-    if (const char* e = getenv("DSGB10_EDT_HLO"); e && *e) c.edt_hlo = (float)atof(e);
-    if (const char* e = getenv("DSGB10_EDT_HHI"); e && *e) c.edt_hhi = (float)atof(e);
-    if (const char* e = getenv("DSGB10_MIN_P"); e && *e) c.min_p = fmaxf(0.f, fminf(1.f, (float)atof(e)));
-    if (const char* e = getenv("DSGB10_CONTRAST_ALPHA"); e && *e) c.contrast_alpha = fmaxf(0.f, (float)atof(e));
-    if (const char* e = getenv("DSGB10_CONTRAST_BETA"); e && *e) c.contrast_beta = fmaxf(0.f, fminf(1.f, (float)atof(e)));
+    if (const char* e = getenv("SPARK_TP4_EDT")) c.edt_on = atoi(e) != 0;
+    if (const char* e = getenv("SPARK_TP4_EDT_TMIN"); e && *e) c.edt_tmin = (float)atof(e);
+    if (const char* e = getenv("SPARK_TP4_EDT_HLO"); e && *e) c.edt_hlo = (float)atof(e);
+    if (const char* e = getenv("SPARK_TP4_EDT_HHI"); e && *e) c.edt_hhi = (float)atof(e);
+    if (const char* e = getenv("SPARK_TP4_MIN_P"); e && *e) c.min_p = fmaxf(0.f, fminf(1.f, (float)atof(e)));
+    if (const char* e = getenv("SPARK_TP4_CONTRAST_ALPHA"); e && *e) c.contrast_alpha = fmaxf(0.f, (float)atof(e));
+    if (const char* e = getenv("SPARK_TP4_CONTRAST_BETA"); e && *e) c.contrast_beta = fmaxf(0.f, fminf(1.f, (float)atof(e)));
     if (c.edt_on)
-      fprintf(stderr, "sample: DSGB10_EDT=1 (T_min=%g H_lo=%g H_hi=%g)\n", c.edt_tmin, c.edt_hlo, c.edt_hhi);
-    if (c.min_p > 0.f) fprintf(stderr, "sample: DSGB10_MIN_P=%g\n", c.min_p);
+      fprintf(stderr, "sample: SPARK_TP4_EDT=1 (T_min=%g H_lo=%g H_hi=%g)\n", c.edt_tmin, c.edt_hlo, c.edt_hhi);
+    if (c.min_p > 0.f) fprintf(stderr, "sample: SPARK_TP4_MIN_P=%g\n", c.min_p);
     if (c.contrast_alpha > 0.f)
-      fprintf(stderr, "sample: DSGB10_CONTRAST_ALPHA=%g DSGB10_CONTRAST_BETA=%g\n", c.contrast_alpha, c.contrast_beta);
+      fprintf(stderr, "sample: SPARK_TP4_CONTRAST_ALPHA=%g SPARK_TP4_CONTRAST_BETA=%g\n", c.contrast_alpha, c.contrast_beta);
     return c;
   }();
   dsk::W5bSampCfg cfg = env_cfg;

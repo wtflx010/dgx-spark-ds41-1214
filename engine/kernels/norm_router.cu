@@ -634,7 +634,7 @@ int g_w5b_max_units = 0;
 
 bool oea_conf_exact_enabled() {
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_OEA_CONF_EXACT");
+    const char* e = std::getenv("SPARK_TP4_OEA_CONF_EXACT");
     return !e || std::atoi(e) != 0;
   }();
   return on;
@@ -642,7 +642,7 @@ bool oea_conf_exact_enabled() {
 
 float oea_conf_thresh() {
   static const float th = [] {
-    const char* e = std::getenv("DSGB10_OEA_CONF_THRESH");
+    const char* e = std::getenv("SPARK_TP4_OEA_CONF_THRESH");
     float v = (e && *e) ? (float)std::atof(e) : 0.75f;
     return v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
   }();
@@ -651,7 +651,7 @@ float oea_conf_thresh() {
 
 bool oea_struct_exact_enabled() {
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_STRUCT_EXACT");
+    const char* e = std::getenv("SPARK_TP4_STRUCT_EXACT");
     return !e || std::atoi(e) != 0;
   }();
   return on;
@@ -676,7 +676,7 @@ void router_topk_oea_w5b(const float* logits, const float* bias, int M, int E, i
   static const Wp wp = [] {
     float t = 0.f;
     int mk = kTopK, co = 0;
-    if (const char* e = std::getenv("DSGB10_MOE_PRUNE_WIDE")) {
+    if (const char* e = std::getenv("SPARK_TP4_MOE_PRUNE_WIDE")) {
       std::sscanf(e, "%f,%d,%d", &t, &mk, &co);
       if (mk < 1) mk = 1;
       if (mk > kTopK) mk = kTopK;
@@ -684,17 +684,17 @@ void router_topk_oea_w5b(const float* logits, const float* bias, int M, int E, i
     return Wp{t, mk, co};
   }();
   static const bool dsml_exact = [] {
-    const char* e = std::getenv("DSGB10_DSML_EXACT");
+    const char* e = std::getenv("SPARK_TP4_DSML_EXACT");
     return !e || std::atoi(e) != 0;
   }();
   static const bool think_exact = [] {
-    const char* e = std::getenv("DSGB10_THINK_EXACT");
+    const char* e = std::getenv("SPARK_TP4_THINK_EXACT");
     int v = e ? std::atoi(e) : 1;
     return (v & 4) != 0;
   }();
   static const int think_wide_maxr = [] {
-    const char* e = std::getenv("DSGB10_THINK_EXACT_WIDE_MAXR");
-    return e ? std::atoi(e) : 0;  // 0 = uncapped: honor DSGB10_THINK_EXACT=7 across all wide R (137..640)
+    const char* e = std::getenv("SPARK_TP4_THINK_EXACT_WIDE_MAXR");
+    return e ? std::atoi(e) : 0;  // 0 = uncapped: honor SPARK_TP4_THINK_EXACT=7 across all wide R (137..640)
   }();
   struct ThinkOea {
     int k0;
@@ -702,13 +702,13 @@ void router_topk_oea_w5b(const float* logits, const float* bias, int M, int E, i
   };
   static const ThinkOea toea = [] {
     ThinkOea t{0, 0};
-    if (const char* e = std::getenv("DSGB10_THINK_OEA")) {
+    if (const char* e = std::getenv("SPARK_TP4_THINK_OEA")) {
       int a = 0, b = 0;
       if (std::sscanf(e, "%d,%d", &a, &b) == 2 && a >= 1 && a < kTopK && b >= kTopK && b <= 24) {
         t = {a, b};
-        std::fprintf(stderr, "router: DSGB10_THINK_OEA=%d,%d (per-row gentle OEA inside <think>; DSML stays 6/6 exact)\n", a, b);
+        std::fprintf(stderr, "router: SPARK_TP4_THINK_OEA=%d,%d (per-row gentle OEA inside <think>; DSML stays 6/6 exact)\n", a, b);
       } else {
-        die("DSGB10_THINK_OEA=%s: expected K0,KP with 1 <= K0 < 6, 6 <= KP <= 24", e);
+        die("SPARK_TP4_THINK_OEA=%s: expected K0,KP with 1 <= K0 < 6, 6 <= KP <= 24", e);
       }
     }
     return t;

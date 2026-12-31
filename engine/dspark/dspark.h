@@ -27,8 +27,8 @@ namespace dspark {
 
 inline constexpr int kBlocks = 3;   // mtp.0 .. mtp.2
 inline constexpr int kDraft = 7;    // block rows a pass can run AT MOST (buffers, ids [8], conf [16], a session's 8 rows)
-// blk7: the rows a pass really runs are set at start: draft_rows() for one-session draft() (DSGB10_DRAFT_MAX),
-// draft_rows_batch() for the batch passes (DSGB10_DRAFT_MAXB); both default to kDraftModel, the checkpoint's
+// blk7: the rows a pass really runs are set at start: draft_rows() for one-session draft() (SPARK_TP4_DRAFT_MAX),
+// draft_rows_batch() for the batch passes (SPARK_TP4_DRAFT_MAXB); both default to kDraftModel, the checkpoint's
 // dspark_block_size (5 = the behaviour before this change), and may go up to kDraft: the block then holds more
 // noise rows than the drafter was trained with (every draft is verified, so only the speed can change).
 inline constexpr int kDraftModel = 5;
@@ -60,7 +60,7 @@ inline constexpr int kCfWords = 2 * kCfIn + kCfHid * kCfIn + kCfHid + kCfD * kCf
 struct BlockW {
   const uint8_t *wq_a, *wq_a_s, *wkv, *wkv_s, *wq_b, *wq_b_s, *wo_a, *wo_a_s, *wo_b, *wo_b_s;  // e4m3 L1, ue8m0
   const uint8_t *wq_b_4 = nullptr, *wq_b_4s = nullptr, *wo_a_4 = nullptr, *wo_a_4s = nullptr, *wo_b_4 = nullptr,
-                *wo_b_4s = nullptr;  // Wave 5C: L3 MXFP4 drafter dense weights (DSGB10_DRAFT_FP4)
+                *wo_b_4s = nullptr;  // Wave 5C: L3 MXFP4 drafter dense weights (SPARK_TP4_DRAFT_FP4)
   const uint16_t *q_norm, *kv_norm, *attn_norm, *ffn_norm;
   const float* sink;                               // [16]: this rank's heads
   const float *attn_fn, *attn_base, *attn_scale;  // mHC; fn [24][5120]: this rank's copy of the stream
@@ -78,7 +78,7 @@ struct BlockW {
 struct Weights {
   BlockW b[kBlocks];
   const uint8_t *main_proj, *main_proj_s;  // e4m3 [1280][15360] L1 (this rank's outputs), ue8m0 [40][480]
-  const uint8_t *main_proj_4 = nullptr, *main_proj_4s = nullptr;  // Wave 5C: L3 MXFP4 main_proj (DSGB10_DRAFT_FP4 bit 16)
+  const uint8_t *main_proj_4 = nullptr, *main_proj_4s = nullptr;  // Wave 5C: L3 MXFP4 main_proj (SPARK_TP4_DRAFT_FP4 bit 16)
   const uint16_t *main_norm, *norm;        // mtp.0.main_norm; mtp.2.norm (the head's)
   const uint16_t* embed;                   // bf16 [129280][5120], the main model's (replicated)
   const uint8_t* head;                     // bf16 [32320][5120] L2, the main model's vocab slice
@@ -95,14 +95,14 @@ struct Weights {
   // before head8 and head_coded, a quarter of the head's bytes; the Markov head as FP8 (markov_fp8()), half its
   // bytes. The drafts' arithmetic changes with them, the tokens cannot.
   const uint8_t *head4 = nullptr, *head4_s = nullptr;      // dsk::gemv_fp4w_f32's layouts, [32320][5120]
-  const uint8_t *head4_l3 = nullptr, *head4_l3s = nullptr;  // Wave 11C: L3 MXFP4 batch head (488T mma_mxf4_k64, DSGB10_DRAFT_FP4 bit 64)
+  const uint8_t *head4_l3 = nullptr, *head4_l3s = nullptr;  // Wave 11C: L3 MXFP4 batch head (488T mma_mxf4_k64, SPARK_TP4_DRAFT_FP4 bit 64)
   const uint8_t *markov8 = nullptr, *markov8_s = nullptr;  // e4m3 [32320][256] (markov_fp8()), ue8m0 [1010][8]
 };
 // This rank's tensors from loaded weight files (the first file holding a loaded tensor of a name wins): the
 // runner's rank file, or a test's subsets. Dies on a missing tensor or an unexpected size.
 Weights weights_from(std::initializer_list<const dsw::WeightFile*> files);
 
-// ---- DSDO v1 draft-only overlay (`DSGB10_DRAFT_OVERLAY`, Wave 5 Track O) -------------------------------------
+// ---- DSDO v1 draft-only overlay (`SPARK_TP4_DRAFT_OVERLAY`, Wave 5 Track O) -------------------------------------
 // Strictly `mtp.0..2`-only binary overlay: target weights on disk (`rank{0..3}.dsw`) and in memory remain 100%
 // read-only / untouched (guaranteed 0.0 nats target KL drift).
 //
@@ -200,7 +200,7 @@ void sim_fp8_l2(uint8_t* w, int N, int K, cudaStream_t st);
 // main_hidden [rows][15360] (rows <= kMaxHidden: a step's; accept() reads at most kMaxAcc of them), slot = layer - 37.
 void main_hidden(const uint16_t* x, int rows, int slot, uint16_t* mh, bool pdl, cudaStream_t s);
 
-// couple (DSGB10_GCOUPLE; Draft::set_couple): Gumbel-coupled drafts for sampled sessions on the Gumbel path. A session's
+// couple (SPARK_TP4_GCOUPLE; Draft::set_couple): Gumbel-coupled drafts for sampled sessions on the Gumbel path. A session's
 // sampling as the runner's step input holds it (ops::StepSamp's layout; spec.cu asserts it), entry k's at samp[k].
 // For an entry with temperature T > 0 and the kNoiseGumbel bit in top_k, the Markov chain's pick at depth j is
 //   argmax over the WHOLE vocabulary of  dl[j][id] / (T * Td[j]) + g(seed, position of that draft's verify row, id),
@@ -254,7 +254,7 @@ class Comm {
   virtual void argmax_rows(const Cand* src, Cand* dst, int rows, cudaStream_t s) {
     for (int r = 0; r < rows; ++r) argmax(src + r, dst + r, s);
   }
-  // the one-session draft pass's L2 prefetch (dsk::l2pf_draft; DSGB10_L2PF "d:" budgets). At `site`
+  // the one-session draft pass's L2 prefetch (dsk::l2pf_draft; SPARK_TP4_L2PF "d:" budgets). At `site`
   // the pass names the weights it reads next; the runner may prefetch them on a side stream that starts when the
   // kernels launched on s so far have ended, while the pass's collectives and mHC fronts leave DRAM idle. It writes
   // nothing the pass reads. prefetch_join(s): s waits for that stream (the pass's end). Default: nothing.
@@ -312,11 +312,11 @@ struct Inject {
   const int* ids = nullptr;              // [6]: the Markov chain's tokens (ids[j] gives step j its embedding)
 };
 
-// Wave 5 Track C (DSGB10_ECOSPEC=1): Expert-Aware Speculative Sibling Tree configuration & top-2 sibling pair.
+// Wave 5 Track C (SPARK_TP4_ECOSPEC=1): Expert-Aware Speculative Sibling Tree configuration & top-2 sibling pair.
 struct EcoSpecCfg {
   bool on = false;
-  int max_sib = 2;              // DSGB10_ECOSPEC_MAX_SIB (default 2)
-  bool traversal_verify = true; // DSGB10_TRAVERSAL_VERIFY (default 1)
+  int max_sib = 2;              // SPARK_TP4_ECOSPEC_MAX_SIB (default 2)
+  bool traversal_verify = true; // SPARK_TP4_TRAVERSAL_VERIFY (default 1)
   float max_marginal_ms = 0.5f; // admit sibling only when marginal step cost < 0.5 ms
   float min_sib_prob = 0.08f;   // minimum sibling probability to admit
   float base_row_ms = 0.05f;    // dense/attention row overhead inside free row budget
@@ -352,7 +352,7 @@ void eco_extract_top2_local_gpu(const float* d_dl, int vrows, int vbase, EcoRank
 void eco_merge_top2_gpu(const EcoRankTop2* d_grec, int n_ranks, const int* d_primary_id, EcoSibPair* d_out,
                         cudaStream_t s);
 
-// Wave 5 Track C: Standalone GPU test launcher for hardened DSGB10_CF_MLP_BATCH=1 (markov_wide_kernel +
+// Wave 5 Track C: Standalone GPU test launcher for hardened SPARK_TP4_CF_MLP_BATCH=1 (markov_wide_kernel +
 // cf_mlp_batch_kernel) across m = 1..kWideEnts entries with zero NaNs/OOB.
 void run_cf_mlp_batch_test(int m, int ndb, int vrows, const int* d_ids, const int* d_ent, const uint16_t* d_membed,
                            const uint8_t* d_mhead, const uint8_t* d_mscale, const float* d_logits, const float* d_cf_w,
@@ -377,12 +377,12 @@ class Draft {
   // draft()'s (a batch step's entry k: batch_start() + k, which draft_batch() reads).
   void accept(const uint16_t* mh, const int* count, const int* pos0, cudaStream_t s, const int* slot = nullptr,
               const int* row0 = nullptr, int* start_out = nullptr, bool mh_precomputed = false);
-  // Wave 5 Track C (DSGB10_DRAFT_ASYNC_MH=1): overlap local main_hidden quant + main_proj on aux_s with Layer 39 / LM-head.
+  // Wave 5 Track C (SPARK_TP4_DRAFT_ASYNC_MH=1): overlap local main_hidden quant + main_proj on aux_s with Layer 39 / LM-head.
   void prep_main_hidden_async(const uint16_t* mh, int rows, cudaStream_t aux_s);
   // The draft after the anchor p: *token (the token at p + 1) and four noise tokens at positions p + 1 .. p + 5
   // through the blocks and the head; then tokens() holds d1..d5, greedy drafts for positions p + 2 .. p + 6.
   // `slot` as accept()'s (kDraft entries, all the anchor's session's).
-  // blk7: rows > 0: this capture's pass runs that many block rows (5..draft_rows(); DSGB10_DRAFT_DYN's two bodies)
+  // blk7: rows > 0: this capture's pass runs that many block rows (5..draft_rows(); SPARK_TP4_DRAFT_DYN's two bodies)
   void draft(const int* token, cudaStream_t s, const int* slot = nullptr, int rows = 0);
   void use_slot(int s);
 
@@ -409,7 +409,7 @@ class Draft {
   // Wave 7A-4: one-pass wide accept over rows [0, rows) of main_hidden into each row's slot[r] at pos[r] (< 0 skipped).
   void accept_wide(const uint16_t* mh, int rows, const int* pos, const int* slot, cudaStream_t s,
                    bool mh_precomputed = false);
-  // Wave 5 Track C (DSGB10_WIDE_PINGPONG=1): dual micro-batch ping-pong wide accept overlapping RoCEv2 collectives
+  // Wave 5 Track C (SPARK_TP4_WIDE_PINGPONG=1): dual micro-batch ping-pong wide accept overlapping RoCEv2 collectives
   // behind local compute on two priority streams (100% bit-identical to unsplit accept_wide).
   void accept_wide_pingpong(const uint16_t* mh, int rows, const int* pos, const int* slot, cudaStream_t main_s,
                             cudaStream_t st_a, cudaStream_t st_b, cudaEvent_t ev_fork, cudaEvent_t ev_ca1,
@@ -449,7 +449,7 @@ class Draft {
   const float* confidence() const { return conf_; }    // [5]: logit of P(d_j accepted | d_1 .. d_j-1 were)
   const float* survival() const { return conf_ + 8; }  // [5]: P(d_1 .. d_j all accepted) = prod sigmoid(conf)
   const float* logits() const;                         // [5][32320]: this rank's slice of the biased logits
-  // Wave 5 Phase H (DSGB10_ECOSPEC=1): device pointer to depth-0 top-2 candidate (tok1, p1, tok2, p2).
+  // Wave 5 Phase H (SPARK_TP4_ECOSPEC=1): device pointer to depth-0 top-2 candidate (tok1, p1, tok2, p2).
   const EcoSibPair* eco_sib() const;
   attn::Window window(int b) const;  // block b's window KV in the current slot (ring slot = position & 255)
 
@@ -477,15 +477,15 @@ class Draft {
   int vrows_ = kVocabRank;
   float *cf_w_ = nullptr, *cf_rec_ = nullptr, *cf_grec_ = nullptr, *cf_raw_ = nullptr;  // stack4: the confidence MLP (enable_cf)
   int cf_dbg_ = 0;
-  bool cf_batch_on_ = false;  // Wave 1E Branch B (DSGB10_CF_MLP_BATCH): fuse CF-MLP into batch markov_wide_kernel
+  bool cf_batch_on_ = false;  // Wave 1E Branch B (SPARK_TP4_CF_MLP_BATCH): fuse CF-MLP into batch markov_wide_kernel
   int nd_cur_ = 0;  // blk7: the rows of the draft() being captured (mix())
   const NoiseSamp* cpl_ = nullptr;  // couple: null = off
   CoupleTd cpl_td_{};
   float cpl_cf_[2] = {1.f, 0.f}, cpl_cfb_[2] = {1.f, 0.f};  // couple: the gate's logit for coupled drafts, A lg + B
   bool cpl_cf_on_ = false, cpl_cfb_on_ = false;
-  float cf_tail_[2] = {1.f, 0.f};  // blk7 (DSGB10_CF_TAIL): the gate's logit of drafts past the MLP's depths, A c + B
-  bool solo_fp8_dense_ = false;    // Wave 10A (DSGB10_DRAFT_FP4 bit 5): keep solo draft() dense in FP8, batch in MXFP4
-  bool head4_k128_on_ = false;     // Wave 5C (DSGB10_DRAFT_HEAD4_K128=1): MXFP4 k128 batch head active
+  float cf_tail_[2] = {1.f, 0.f};  // blk7 (SPARK_TP4_CF_TAIL): the gate's logit of drafts past the MLP's depths, A c + B
+  bool solo_fp8_dense_ = false;    // Wave 10A (SPARK_TP4_DRAFT_FP4 bit 5): keep solo draft() dense in FP8, batch in MXFP4
+  bool head4_k128_on_ = false;     // Wave 5C (SPARK_TP4_DRAFT_HEAD4_K128=1): MXFP4 k128 batch head active
   int last_ndb_ = 0;               // Wave 5C: track last g_ndb written to device to prevent stale dynamic ndb
   Buf* b_;
   int* ids_;

@@ -1,5 +1,5 @@
 // Correctness of the decode kernels against reference data from tests/gen_ref.py.
-// usage: test_kernels [data dir, default ~/dsgb10-data/kerneltests ("" for it)]
+// usage: test_kernels [data dir, default ~/spark_tp4-data/kerneltests ("" for it)]
 //                     [only: act_quant|fp8|<fp8 name>|moe|mcode|woa|head|head4|norm|normgemv|router|rows16|prefill|p_fp8|p_small|p_16|p_moe]
 #include <chrono>
 #include <algorithm>
@@ -2164,7 +2164,7 @@ static void test_rg() {
 
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);  // lines reach a log file even if a check aborts
-  g_dir = argc > 1 && argv[1][0] ? argv[1] : std::string(getenv("HOME")) + "/dsgb10-data/kerneltests";
+  g_dir = argc > 1 && argv[1][0] ? argv[1] : std::string(getenv("HOME")) + "/spark_tp4-data/kerneltests";
   std::string only = argc > 2 ? argv[2] : "";
   if (only.empty() || only == "act_quant") test_act_quant();
   for (const char* n : {"wq_a", "wkv", "wq_b", "wo_b", "sh_w1", "sh_w2", "ix_wq_b"})

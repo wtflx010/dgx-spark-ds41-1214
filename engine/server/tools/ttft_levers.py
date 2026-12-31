@@ -11,7 +11,7 @@ import math
 import os
 import sys
 
-R2 = os.path.expanduser("~/dsgb10/editruns/r2/report/joined.jsonl")
+R2 = os.path.expanduser("~/spark_tp4/editruns/r2/report/joined.jsonl")
 
 
 def q_rows(M):

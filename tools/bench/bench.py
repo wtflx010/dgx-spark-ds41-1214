@@ -6,17 +6,17 @@
   bench.py URL copies N         N users at once, 3 prompts repeated
 
 512 output tokens per request, temperature 0, thinking off. Each prompt gets a random prefix so
-the prefix cache cannot help. The API key is read from $DSGB10_KEY, or from the file named by
-$DSGB10_KEY_FILE. Run it with no other traffic on the endpoint. Chat medians of one build
+the prefix cache cannot help. The API key is read from $SPARK_TP4_KEY, or from the file named by
+$SPARK_TP4_KEY_FILE. Run it with no other traffic on the endpoint. Chat medians of one build
 swing by about +-3 tok/s between runs, so compare builds with many runs.
 """
 import json, os, random, statistics, sys, threading, time, urllib.request
 
 URL, MODE = sys.argv[1], sys.argv[2]
 ARG = int(sys.argv[3]) if len(sys.argv) > 3 else 9
-MODEL = os.environ.get("DSGB10_MODEL", "deepseek-v4.1-flash")
-KEY = os.environ.get("DSGB10_KEY") or (
-    open(os.path.expanduser(os.environ["DSGB10_KEY_FILE"])).read().strip() if os.environ.get("DSGB10_KEY_FILE") else "")
+MODEL = os.environ.get("SPARK_TP4_MODEL", "deepseek-v4.1-flash")
+KEY = os.environ.get("SPARK_TP4_KEY") or (
+    open(os.path.expanduser(os.environ["SPARK_TP4_KEY_FILE"])).read().strip() if os.environ.get("SPARK_TP4_KEY_FILE") else "")
 
 CHAT = ["Explain how a refrigerator works, in plain language, with a few paragraphs.",
         "Write a short story about a lighthouse keeper who finds a message in a bottle.",

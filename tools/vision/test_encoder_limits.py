@@ -84,7 +84,7 @@ class RowLimitTests(unittest.TestCase):
         self.enc.measured.clear()
 
     def test_default_cap_matches_the_front_end(self):
-        self.assertEqual(self.enc.p.parse_args([]).max_rows, 40000)  # dsfront --max-image-rows
+        self.assertEqual(self.enc.p.parse_args([]).max_rows, 40000)  # spark-tp4-front --max-image-rows
 
     def test_rows_up_to_the_cap_pass(self):
         out, data = self.enc.handle({"images": [image(30), image(30), image(40)]})

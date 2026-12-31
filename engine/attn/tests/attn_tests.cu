@@ -1,5 +1,5 @@
 // Checks the attention-side kernels against reference data from gen_attn.py.
-// usage: attn_tests <case dir>   (e.g. ~/dsgb10-data/attntests/l2)
+// usage: attn_tests <case dir>   (e.g. ~/spark_tp4-data/attntests/l2)
 #include <cmath>
 #include <cstdio>
 #include <cstring>

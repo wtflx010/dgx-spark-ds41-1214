@@ -253,7 +253,7 @@ void test_module(const std::string& rank0, const std::string& golden, int steps)
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string rank0 = "/data/dsgb10/weights/rank0.dsw", golden = "/data/dsgb10/golden/prose";
+  std::string rank0 = "/data/spark_tp4/weights/rank0.dsw", golden = "/data/spark_tp4/golden/prose";
   int steps = 16;
   bool module = true;
   for (int i = 1; i + 1 < argc; i += 2) {

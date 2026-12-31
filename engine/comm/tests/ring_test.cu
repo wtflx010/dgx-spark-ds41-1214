@@ -925,8 +925,8 @@ void print_trace(Ring& ring, int n) {
 // chunks), which needs no wait and must stay so. Each runs without and with the stall and must be exact on every
 // rank both times.
 int test_race(Ring& ring, cudaStream_t st, uint32_t stall_us) {
-#ifndef DSGB10_COMM_TEST_HOOKS
-  if (ring.rank() == 0) std::printf("  FAIL race: this ring_test has no test hooks (DSGB10_COMM_TEST_HOOKS)\n");
+#ifndef SPARK_TP4_COMM_TEST_HOOKS
+  if (ring.rank() == 0) std::printf("  FAIL race: this ring_test has no test hooks (SPARK_TP4_COMM_TEST_HOOKS)\n");
   return 1;
 #else
   const DevChannel& ch = ring.dev();

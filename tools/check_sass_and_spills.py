@@ -2,7 +2,7 @@
 """
 Wave 2 CUDA sm_121a SASS, Register-Spill & TMA-Fence Gatekeeper (CUDA 13.0)
 ===========================================================================
-Audits any CUDA executable (e.g. `dsgb10_rank`), relocatable `.cu.o` file, or
+Audits any CUDA executable (e.g. `spark-tp4-rank`), relocatable `.cu.o` file, or
 build directory containing `.cu.o` objects using:
   1. `cuobjdump --dump-resource-usage` -> exact REG, LOCAL, STACK, SHARED (SMEM)
      for every device kernel in every fatbin (ptxas metadata).
@@ -977,7 +977,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description="Wave 2 sm_121a SASS/PTX gatekeeper: REG/LOCAL/STACK/SMEM, odd-UR LDGSTS, and TMA async-proxy fences."
     )
-    ap.add_argument("targets", nargs="*", help="ELF binary (e.g. dsgb10_rank), .cu.o file, or build directory")
+    ap.add_argument("targets", nargs="*", help="ELF binary (e.g. spark-tp4-rank), .cu.o file, or build directory")
     ap.add_argument("--cuobjdump", default="", help="Path to cuobjdump binary")
     ap.add_argument(
         "--hot-patterns",

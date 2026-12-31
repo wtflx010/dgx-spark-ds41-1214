@@ -1,17 +1,17 @@
 #!/bin/bash
 # Lending the ring (docs/engine.md, "Borrowing the ring"), end to end against the mock engine: a test
-# instance of service.sh (DSGB10_MOCK=1) with its own home, port and ring lock, and jobs through
+# instance of service.sh (SPARK_TP4_MOCK=1) with its own home, port and ring lock, and jobs through
 # ring.sh on that lock. Nothing here touches the service's run directory, the ranks or the real ring
 # lock: ssh and pkill are stand-ins that only log, and the test checks that none was called. Never run
-# run4.sh from here: its stray reap kills every dsgb10_rank on the boxes.
+# run4.sh from here: its stray reap kills every spark-tp4-rank on the boxes.
 #   engine/server/tests/yield_test.sh        # YT_DIR (a short path: Unix sockets), YT_PORT (18897)
 set -u
 D=$(cd "$(dirname "$0")/.." && pwd)
 SVC=$D/service.sh RING=$D/ring.sh
-FE=${DSGB10_FRONT_BIN:-$D/../../frontend/target/release/dsfront}
-T=${YT_DIR:-${TMPDIR:-/tmp}/dsgb10-yt.$$}
+FE=${SPARK_TP4_FRONT_BIN:-$D/../../frontend/target/release/spark-tp4-front}
+T=${YT_DIR:-${TMPDIR:-/tmp}/spark_tp4-yt.$$}
 PORT=${YT_PORT:-18897}
-IDLE=4 HOLD=10 GRACE=2  # the lending idle time, dsfront's hold limit, a preempted job's grace: short
+IDLE=4 HOLD=10 GRACE=2  # the lending idle time, spark-tp4-front's hold limit, a preempted job's grace: short
 pass=0 fail=0
 ok() {
   echo "  ok: $*"
@@ -52,14 +52,14 @@ export PATH=$T/shim:$PATH
 }
 head -c 24 /dev/urandom | base64 > "$T/key" && chmod 600 "$T/key"
 printf 'Authorization: Bearer %s\n' "$(cat "$T/key")" > "$T/hdr" && chmod 600 "$T/hdr"
-export DSGB10_MOCK=1 DSGB10_HOME=$T/svc RING_LOCK=$T/ring.lock DSGB10_ADDR=127.0.0.1 DSGB10_PORT=$PORT
-export DSGB10_KEY_FILE=$T/key DSGB10_FRONT_BIN=$FE DSGB10_YIELD_IDLE_S=$IDLE DSGB10_HOLD_S=$HOLD
-export DSGB10_ENGINE_ARGS="--delay-ms 5" START_WAIT=60 LOCK_WAIT=600 OWNER=yield_test PREEMPT_GRACE=$GRACE
+export SPARK_TP4_MOCK=1 SPARK_TP4_HOME=$T/svc RING_LOCK=$T/ring.lock SPARK_TP4_ADDR=127.0.0.1 SPARK_TP4_PORT=$PORT
+export SPARK_TP4_KEY_FILE=$T/key SPARK_TP4_FRONT_BIN=$FE SPARK_TP4_YIELD_IDLE_S=$IDLE SPARK_TP4_HOLD_S=$HOLD
+export SPARK_TP4_ENGINE_ARGS="--delay-ms 5" START_WAIT=60 LOCK_WAIT=600 OWNER=yield_test PREEMPT_GRACE=$GRACE
 LOG=$T/svc/logs/service.log WANTS=$T/ring.wants
 
 # the service, before: its supervisor and restart count, to compare at the end (its state may change
 # meanwhile: it lends the ring to other jobs)
-PROD_RUN=$HOME/dsgb10/service/run
+PROD_RUN=$HOME/spark_tp4/service/run
 prod() { echo "supervisor $(cat "$PROD_RUN/supervisor.pid" 2> /dev/null), $(cat "$PROD_RUN/restarts" 2> /dev/null)"; }
 PROD0=$(prod)
 
@@ -107,7 +107,7 @@ starts() { grep -c "engine started" "$LOG"; }
 held() { ls "$WANTS" 2> /dev/null | grep -q '\.held$'; }  # a driver's held want is queued
 hcode() { curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health"; }
 hbody() { curl -s -m 2 "http://127.0.0.1:$PORT/health" | tr -d '\n'; }
-answers() { [ "$(hcode)" != 000 ]; }  # dsfront listens
+answers() { [ "$(hcode)" != 000 ]; }  # spark-tp4-front listens
 says_lent() { [ "$(hcode)" = 503 ] && hbody | grep -q 'the ring is lent'; }
 unheld() { ! held; }
 
@@ -256,7 +256,7 @@ flock -n "$RING_LOCK" true && bad "the ring lock is free while the job runs" || 
 until_ 20 ended j8 && ok "the job ended by itself" || bad "the job did not end"
 "$SVC" status > /dev/null 2>&1
 [ $? = 3 ] && ok "the test service is down" || bad "status after the stop: $?"
-[ "$(stat -c %a "$T/svc/run/front.table" 2> /dev/null)" = 600 ] && ok "dsfront saved its session table, mode 600: $(grep 'session table' "$T/svc/logs/front.log" | tail -n 1)" ||
+[ "$(stat -c %a "$T/svc/run/front.table" 2> /dev/null)" = 600 ] && ok "spark-tp4-front saved its session table, mode 600: $(grep 'session table' "$T/svc/logs/front.log" | tail -n 1)" ||
   bad "no session table saved: $(grep 'session table' "$T/svc/logs/front.log" | tail -n 1)"
 
 echo "9. a ring job inside a ring job runs at once: the lock comes with it"
@@ -268,7 +268,7 @@ until_ 30 test -s "$T/n.rc" && [ "$(cat "$T/n.rc")" = 0 ] && t=$(since "$(cat "$
 [ "$(grep -c 'the ring is busy' "$T/n.log")" = 1 ] && ok "only the outer one waited for the ring" || bad "nested waits: $(grep -c 'the ring is busy' "$T/n.log")"
 rc_of n && until_ 30 serving && ok "back to serving" || bad "after the nested job: $(state)"
 grep -q "session table: [1-9][0-9]* sessions from" "$T/svc/logs/front.log" && [ ! -e "$T/svc/run/front.table" ] &&
-  ok "the restarted dsfront took its table back, and the file is gone: $(grep 'session table' "$T/svc/logs/front.log" | tail -n 1)" ||
+  ok "the restarted spark-tp4-front took its table back, and the file is gone: $(grep 'session table' "$T/svc/logs/front.log" | tail -n 1)" ||
   bad "the table at the start: $(grep 'session table' "$T/svc/logs/front.log" | tail -n 1); $(ls "$T/svc/run" | tr '\n' ' ')"
 
 echo "10. a driver's held want keeps the ring lent between its parts; a job that waits in the gap goes first"
@@ -304,7 +304,7 @@ wait $kp 2> /dev/null
 until_ 6 unheld && ok "a driver killed with SIGKILL: its held want went within 6 s" ||
   bad "the killed driver's want is still there"
 
-echo "11. forget: refused while the service runs; stop --forget stops it, then removes dsfront's saved table"
+echo "11. forget: refused while the service runs; stop --forget stops it, then removes spark-tp4-front's saved table"
 printf 'x\n' > "$T/svc/run/front.table" && chmod 600 "$T/svc/run/front.table"
 "$SVC" forget > "$T/forget1.log" 2>&1
 rc=$?
@@ -356,14 +356,14 @@ wait $hp 2> /dev/null
 rm -f "$WANTS/777777.held" "$WANTS/888888"
 until_ 30 ended q4 || bad "q4 did not end"
 
-echo "14. a start while a job holds the ring, and no request comes: dsfront answers at once; the engine starts after the job"
+echo "14. a start while a job holds the ring, and no request comes: spark-tp4-front answers at once; the engine starts after the job"
 s0=$(starts)
 job js1 8
 until_ 10 started js1 || bad "js1 did not start"
 t0=$(now)
 START_WAIT=0 "$SVC" start > "$T/start3.log" 2>&1
-until_ 10 answers && t=$(since "$t0" "$(now)") && ok "dsfront answers $t s after the start: /health $(hcode), $(hbody)" ||
-  bad "dsfront did not answer: $(tail -n 3 "$LOG" | tr '\n' '|')"
+until_ 10 answers && t=$(since "$t0" "$(now)") && ok "spark-tp4-front answers $t s after the start: /health $(hcode), $(hbody)" ||
+  bad "spark-tp4-front did not answer: $(tail -n 3 "$LOG" | tr '\n' '|')"
 until_ 10 test "$(state)" = waiting && ok "state waiting: $(cut -d' ' -f3- "$T/svc/run/state" | cut -c1-120)" || bad "state $(state)"
 until_ 10 says_lent && ok "/health while it waits: 503, $(hbody)" || bad "/health while it waits: $(hcode), $(hbody)"
 grep -q ' service: ' "$T/ring.owner" && bad "ring.owner says service while js1 has the ring" || ok "ring.owner is still js1's"
@@ -380,7 +380,7 @@ r0=$(grep -c "requests wait ([0-9]*): the job is preempted" "$LOG")
 tree_job js2
 until_ 10 started js2 || bad "js2 did not start"
 START_WAIT=0 "$SVC" start > "$T/start4.log" 2>&1
-until_ 10 answers || bad "dsfront did not answer"
+until_ 10 answers || bad "spark-tp4-front did not answer"
 until_ 10 says_lent && [ "$(state)" = waiting ] && ok "waiting; /health 503, $(hbody)" || bad "state $(state), /health $(hcode), $(hbody)"
 req hs 16
 sreq shs 16
@@ -402,7 +402,7 @@ rc=$?
 until_ 30 serving && [ $(($(starts) - s0)) = 1 ] && ok "serving; one engine start" || bad "after js2: $(state), $(($(starts) - s0)) engine starts"
 "$SVC" stop > /dev/null 2>&1
 
-echo "16. a stop while the start waits for the ring: dsfront goes, the job keeps the ring"
+echo "16. a stop while the start waits for the ring: spark-tp4-front goes, the job keeps the ring"
 s0=$(starts)
 job js3 10
 until_ 10 started js3 || bad "js3 did not start"
@@ -412,7 +412,7 @@ t0=$(now)
 "$SVC" stop > "$T/stop5.log" 2>&1
 rc=$?
 t=$(since "$t0" "$(now)")
-[ "$rc" = 0 ] && [ "$(state)" = stopped ] && ! answers && between "$t" 0 8 && ok "stopped in $t s; dsfront is gone" ||
+[ "$rc" = 0 ] && [ "$(state)" = stopped ] && ! answers && between "$t" 0 8 && ok "stopped in $t s; spark-tp4-front is gone" ||
   bad "the stop: rc $rc, $t s, state $(state), /health $(hcode)"
 ! ended js3 && ! flock -n "$RING_LOCK" true && ok "js3 runs on with the ring" || bad "js3 lost the ring"
 until_ 20 ended js3 && rc_of js3 && ok "js3 ran to its end: exit 0" || bad "js3: exit $?"

@@ -96,14 +96,14 @@ struct StoreConfig {
   size_t cache_bytes = size_t(4) << 30;  // hot-row cache; 0 disables it
   int queue_depth = 128;              // reads in flight
   int spin_us = -2;                   // busy-poll duration after last work before sleeping;
-                                      // -2: from DSGB10_ENGRAM_SPIN_US (default 200000 us = 200 ms);
+                                      // -2: from SPARK_TP4_ENGRAM_SPIN_US (default 200000 us = 200 ms);
                                       // -1: never sleeps; >= 0: explicit override (us)
   int keepalive_ms = 5;               // with no read for this long during active traffic (idle <= 5 s),
                                       // read one record anyway, so the SSD never idles into a slower state
                                       // (ESL01TBTLCZ: +50 us after ~10 ms; APST after 100 ms: 1.1 ms on the
                                       // ESL01TBTLCZ, 9.5 ms on the PM9C1a; after 2 s: 10-20 ms); 0: off
   int idle_keepalive_ms = -1;         // relaxed keep-alive interval (ms) after > 5 s idle;
-                                      // -1: from DSGB10_ENGRAM_IDLE_KA_MS (default 50 ms, 10x fewer wakeups;
+                                      // -1: from SPARK_TP4_ENGRAM_IDLE_KA_MS (default 50 ms, 10x fewer wakeups;
                                       // clamped >= keepalive_ms when > 0; 0: off while deeply idle)
   int read_batch = 1;                 // submit reads in multiples of this, padded with discarded reads:
                                       // 8 where the SSD coalesces interrupts (the Samsung PM9C1a signals
@@ -144,13 +144,13 @@ struct HotCacheBudget {
 // MemAvailable after cache allocation remains >= min_avail_bytes (default 6656 MiB = 6.5 GiB).
 HotCacheBudget clamp_engram_hot_cache_bytes(size_t requested_bytes, size_t mem_avail_bytes, size_t min_avail_bytes);
 
-// Compute safe Engram hot-RAM cache budget honoring DSGB10_ENGRAM_HOT_MIB (default 1536 MiB when
+// Compute safe Engram hot-RAM cache budget honoring SPARK_TP4_ENGRAM_HOT_MIB (default 1536 MiB when
 // requested_bytes == ~size_t(0)), bounded by /proc/meminfo MemAvailable minus
-// max(DSGB10_ENGRAM_MIN_AVAIL_MIB [default 6656], DSGB10_KEEP_GIB).
+// max(SPARK_TP4_ENGRAM_MIN_AVAIL_MIB [default 6656], SPARK_TP4_KEEP_GIB).
 size_t engram_hot_cache_bytes(size_t requested_bytes);
 
 // Resolve Engram worker busy-spin duration (ns): explicit >= -1 wins (-1 = never sleep);
-// -2 reads DSGB10_ENGRAM_SPIN_US (default 200000 us = 200 ms).
+// -2 reads SPARK_TP4_ENGRAM_SPIN_US (default 200000 us = 200 ms).
 inline uint64_t resolve_engram_spin_ns(int cfg_spin_us, const char* env_spin_us = nullptr) {
   int v = cfg_spin_us;
   if (v == -2) v = (env_spin_us && *env_spin_us) ? std::atoi(env_spin_us) : 200000;
@@ -158,7 +158,7 @@ inline uint64_t resolve_engram_spin_ns(int cfg_spin_us, const char* env_spin_us 
 }
 
 // Progressive Engram NVMe keep-alive interval (ns): active_ka_ms while idle <= 5 s,
-// relaxed to idle_ka_ms (or DSGB10_ENGRAM_IDLE_KA_MS, default 50 ms) after > 5 s idle; 0 stays off.
+// relaxed to idle_ka_ms (or SPARK_TP4_ENGRAM_IDLE_KA_MS, default 50 ms) after > 5 s idle; 0 stays off.
 inline uint64_t engram_keepalive_ns(uint64_t idle_ns, int active_ka_ms, int idle_ka_ms,
                                     const char* env_idle_ka_ms = nullptr) {
   if (active_ka_ms <= 0) return 0;

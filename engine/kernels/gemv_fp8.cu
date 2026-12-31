@@ -1374,11 +1374,11 @@ __global__ void __launch_bounds__(BM / WM * (BN / WN) * 32, 2)
   }
 }
 
-// DSGB10_CLUSTER_GEMM: 0=off (default; baseline LDGSTS), 2=single-CTA native UTMALDG.4D.
+// SPARK_TP4_CLUSTER_GEMM: 0=off (default; baseline LDGSTS), 2=single-CTA native UTMALDG.4D.
 // (Mode 1 .multicast::cluster stub removed in Wave 4U; software-emulated at ~172,000x slowdown on sm_121a.)
 static int cluster_gemm_mode() {
   static const int mode = [] {
-    const char* e = std::getenv("DSGB10_CLUSTER_GEMM");
+    const char* e = std::getenv("SPARK_TP4_CLUSTER_GEMM");
     return (e && *e) ? std::atoi(e) : 0;
   }();
   return mode;
@@ -2119,7 +2119,7 @@ void gemm_fp8x_bf16(const uint8_t* xq, const uint8_t* xs, int M, const uint8_t* 
 
 int wide_fp8x_max_m() {
   static const int v = [] {
-    if (const char* e = std::getenv("DSGB10_WIDE_FP8X_MAX_M"); e && *e) {
+    if (const char* e = std::getenv("SPARK_TP4_WIDE_FP8X_MAX_M"); e && *e) {
       const int x = std::atoi(e);
       return x > 0 ? x : 64;
     }
@@ -2132,7 +2132,7 @@ bool wide_fp8x_enabled(int M) {
   if (M < 9 || M > wide_fp8x_max_m()) return false;
   if (g_w5l_wide_fp8x_override >= 0) return g_w5l_wide_fp8x_override != 0;
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_WIDE_FP8X");
+    const char* e = std::getenv("SPARK_TP4_WIDE_FP8X");
     return e && std::atoi(e) != 0;
   }();
   return on;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The draft pass's vocabulary subset (docs/engine.md, "The draft pass's approximations: a study"): token counts
 # from public text only, for vocab_study.py. Each source is a list of text files, tokenised together through
-# dsfront's tokenizer (`dsfront tokenize`: the HF tokenizer's ids), or token-id files counted as they are
+# spark-tp4-front's tokenizer (`spark-tp4-front tokenize`: the HF tokenizer's ids), or token-id files counted as they are
 # (golden/*.tokens.json; engram's tokenize_corpus.py streams, *.i32). No user data: the repository, the golden
 # transcripts, the bench and catalog prompts, and public corpora (the Python stdlib, /usr/share/doc).
 #   vocab_freq.py OUT.json DSFRONT TOKENIZER NAME=text:LISTFILE|NAME=ids:FILE[,FILE...] ...
@@ -12,8 +12,8 @@ import json, os, re, struct, subprocess, sys, tempfile
 V = 129280  # the head's rows: 128000 BPE tokens and 1280 added ones
 
 
-def tokenize(dsfront, tok, paths):
-    """The files' text, each headed by a blank line, through dsfront: (ids, files read, chars)."""
+def tokenize(spark-tp4-front, tok, paths):
+    """The files' text, each headed by a blank line, through spark-tp4-front: (ids, files read, chars)."""
     parts, n = [], 0
     for p in paths:
         try:
@@ -28,7 +28,7 @@ def tokenize(dsfront, tok, paths):
         f.write(text)
         tmp = f.name
     try:
-        out = subprocess.run([dsfront, "tokenize", tmp, "--tokenizer", tok], check=True, capture_output=True,
+        out = subprocess.run([spark-tp4-front, "tokenize", tmp, "--tokenizer", tok], check=True, capture_output=True,
                              text=True).stdout
     finally:
         os.unlink(tmp)
@@ -38,14 +38,14 @@ def tokenize(dsfront, tok, paths):
 def main():
     if len(sys.argv) < 5:
         sys.exit("vocab_freq.py OUT.json DSFRONT TOKENIZER NAME=text:LISTFILE|NAME=ids:FILE[,FILE...] ...")
-    out, dsfront, tok = sys.argv[1:4]
+    out, spark-tp4-front, tok = sys.argv[1:4]
     res = {"vocab": V, "sources": {}}
     for spec in sys.argv[4:]:
         name, rest = spec.split("=", 1)
         kind, arg = rest.split(":", 1)
         if kind == "text":
             paths = [l.strip() for l in open(arg) if l.strip()]
-            ids, nf, nc = tokenize(dsfront, tok, paths)
+            ids, nf, nc = tokenize(spark-tp4-front, tok, paths)
         else:
             ids, nf, nc = [], 0, 0
             for p in arg.split(","):

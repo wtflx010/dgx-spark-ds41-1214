@@ -179,7 +179,7 @@ float time_index(const attn::IndexQ& q, const int* d_pos, int rows, int ratio, a
                  uint32_t* d_gh, uint16_t* d_bkeys, cudaStream_t st, int mode, int iters = 2) {
   char buf[8];
   snprintf(buf, sizeof(buf), "%d", mode);
-  setenv("DSGB10_PF_IDX_PRUNE", buf, 1);
+  setenv("SPARK_TP4_PF_IDX_PRUNE", buf, 1);
   if (mode == 0) CUDA_CHECK(cudaMemsetAsync(d_gh, 0, (size_t)256 * 2048 * 4, st));
   // warmup
   dsk::index_topk_p(q, d_pos, rows, ratio, ik, max_n, batch, d_keys, max_n, kmax, d_out_pos, d_out_key,
@@ -228,7 +228,7 @@ int count_diffs(const int* d_p, const uint16_t* d_k, const int* d_rp, const uint
 }  // namespace
 
 int main() {
-  setenv("DSGB10_PF_IDX_NTHRESH", "16384", 1);
+  setenv("SPARK_TP4_PF_IDX_NTHRESH", "16384", 1);
   const int rows = 2048, ratio = 2, kmax = 512, max_alloc_N = 1048576;
   cudaStream_t st;
   CUDA_CHECK(cudaStreamCreate(&st));
@@ -273,7 +273,7 @@ int main() {
     k_gen_suite<<<(nthr + 255) / 256, 256, 0, st>>>(dist, d_k, d_ksc, d_q, d_qsc, d_qw, N1M, rows, 1234ULL + dist * 999ULL);
     CUDA_CHECK(cudaStreamSynchronize(st));
 
-    // Exact brute-force reference (DSGB10_PF_IDX_PRUNE=0)
+    // Exact brute-force reference (SPARK_TP4_PF_IDX_PRUNE=0)
     float ms_w1e = time_index(q, d_pos, rows, ratio, ik, N1M, 128, d_keys, kmax, d_ref_pos, d_ref_key, d_gh, d_bkeys, st, 0, 1);
     float ms_l2 = time_index(q, d_pos, rows, ratio, ik, N1M, 128, d_keys, kmax, d_out_pos, d_out_key, d_gh, d_bkeys, st, 1, 2);
     int d_l2 = count_diffs(d_out_pos, d_out_key, d_ref_pos, d_ref_key, rows, kmax);
@@ -307,10 +307,10 @@ int main() {
     int d_edge = count_diffs(d_out_pos, d_out_key, d_ref_pos, d_ref_key, rows, kmax);
 
     // Forced overflow on ALL rows (cand_cap = 600 < 4096 seed!)
-    setenv("DSGB10_PF_IDX_CAND_CAP", "600", 1);
+    setenv("SPARK_TP4_PF_IDX_CAND_CAP", "600", 1);
     time_index(q, d_pos, rows, ratio, ik, N_ov, 256, d_keys, kmax, d_out_pos, d_out_key, d_gh, d_bkeys, st, 2, 1);
     int d_ov = count_diffs(d_out_pos, d_out_key, d_ref_pos, d_ref_key, rows, kmax);
-    unsetenv("DSGB10_PF_IDX_CAND_CAP");
+    unsetenv("SPARK_TP4_PF_IDX_CAND_CAP");
 
     total_checked_rows += 2 * rows;
     total_diffs += d_edge + d_ov;
@@ -324,10 +324,10 @@ int main() {
     k_gen_suite<<<(nthr1m + 255) / 256, 256, 0, st>>>(8, d_k, d_ksc, d_q, d_qsc, d_qw, N1M, rows, 8888ULL);
     CUDA_CHECK(cudaStreamSynchronize(st));
     float ms_ref1m = time_index(q, d_pos, rows, ratio, ik, N1M, 128, d_keys, kmax, d_ref_pos, d_ref_key, d_gh, d_bkeys, st, 0, 1);
-    setenv("DSGB10_PF_IDX_CAND_CAP", "600", 1);
+    setenv("SPARK_TP4_PF_IDX_CAND_CAP", "600", 1);
     float ms_ov1m = time_index(q, d_pos, rows, ratio, ik, N1M, 128, d_keys, kmax, d_out_pos, d_out_key, d_gh, d_bkeys, st, 2, 2);
     int d_ov1m = count_diffs(d_out_pos, d_out_key, d_ref_pos, d_ref_key, rows, kmax);
-    unsetenv("DSGB10_PF_IDX_CAND_CAP");
+    unsetenv("SPARK_TP4_PF_IDX_CAND_CAP");
     total_checked_rows += rows;
     total_diffs += d_ov1m;
     printf("  1M 100%% forced-overflow (48w-ZeroNoise):   W1E=%5.2fms | Ov=%5.2fms (%4.2fx, diff=%d / %d)\n",

@@ -130,11 +130,11 @@ struct Cmd {
   // copy drafts (server/copy.h): kCmdTokens: the request's prediction, n_pred token ids, follows the prompt's
   // payload (0: none; the slot's earlier one is dropped either way)
   int32_t n_pred = 0;
-  // copy drafts (DSGB10_COPY_DELTA): kCmdTokens: delta = 1: the tokens start where the ranks' history of the slot stops
+  // copy drafts (SPARK_TP4_COPY_DELTA): kCmdTokens: delta = 1: the tokens start where the ranks' history of the slot stops
   // being the prompt's; hist_hash: copy_hist_hash of the pos0 tokens below them (a rank that holds others dies)
   int32_t delta = 0;
   uint64_t hist_hash = 0;
-  // Wave 5 Phase H (DSGB10_ECOSPEC=1): free shadow slot for isolated solo sibling verification (-1 = off)
+  // Wave 5 Phase H (SPARK_TP4_ECOSPEC=1): free shadow slot for isolated solo sibling verification (-1 = off)
   int32_t eco_shadow_slot = -1;
   // kPfPromptLp: total prompt token count (so chunk rows with gpos + 1 < total_prompt score their next token)
   int32_t total_prompt = 0;
@@ -293,7 +293,7 @@ struct SpecBatchStats {
   double gpu_ms[model::kMaxRows + 1] = {};  // the steps' GPU ms by their rows, summed (past the first few)
   int gpu_n[model::kMaxRows + 1] = {};
 };
-// Copy drafts (server/copy.h, DSGB10_COPY=1): every entry whose reply repeats its prompt (or its prediction) offers
+// Copy drafts (server/copy.h, SPARK_TP4_COPY=1): every entry whose reply repeats its prompt (or its prediction) offers
 // the device a copy window per step. solo (decode_loop's use, one entry): the control word ends the entry as it ends
 // the speculative loop (any bit: kEndCancel), and after `solo` steps without a copy the entry ends with kEndSwitch;
 // ext: its copy state, kept by the caller.

@@ -280,8 +280,8 @@ struct RankTaps {  // device copies a rank's Draft writes during a pass
 };
 
 struct Args {
-  std::string ref = "/data/dsgb10/dspark/prose", golden = "/data/dsgb10/golden/prose";
-  std::string rank0 = "/data/dsgb10/weights/rank0.dsw", wdir = "/data/dsgb10/dspark/w";
+  std::string ref = "/data/spark_tp4/dspark/prose", golden = "/data/spark_tp4/golden/prose";
+  std::string rank0 = "/data/spark_tp4/weights/rank0.dsw", wdir = "/data/spark_tp4/dspark/w";
   int steps = 0;
 };
 

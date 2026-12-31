@@ -1,9 +1,9 @@
 // Wave 5 Track C standalone GPU+CPU invariant & speed verification suite.
 // Covers all 6 lossless speed deliverables:
-//   1. DSpark k128 MXFP4 batch head + hardened DSGB10_CF_MLP_BATCH=1 (R=1..224) + DSGB10_DRAFT_ASYNC_MH=1
+//   1. DSpark k128 MXFP4 batch head + hardened SPARK_TP4_CF_MLP_BATCH=1 (R=1..224) + SPARK_TP4_DRAFT_ASYNC_MH=1
 //   2. EcoSpec expert-aware sibling filter + 100% lossless leaf-to-root traversal verification (greedy + stochastic)
 //   3. Bit-exact lossless FP8 weight codec (fp8x_encode / fp8x_check / gemv_fp8x_f32): 0 bit errors + bandwidth bench
-//   4. Dual micro-batch compute/comm ping-pong (WidePingPong, DSGB10_WIDE_PINGPONG=1): bit-exact + CUDA graph safe
+//   4. Dual micro-batch compute/comm ping-pong (WidePingPong, SPARK_TP4_WIDE_PINGPONG=1): bit-exact + CUDA graph safe
 //   5. Zipfian S3-FIFO hot-RAM Engram pinning (>75% hit rate on Zipfian trace, scan-resistant, thread-safe)
 //   6. Peer-RAM Ring KV spill tiering (CRC32 + eviction + instant NVMe fallback + RDMA transport) & CopySam repo seed
 #include <algorithm>
@@ -80,7 +80,7 @@ __global__ void k_sim_comm_scale(const __nv_bfloat16* __restrict__ in, __nv_bflo
 }
 
 // =================================================================================================
-// TEST 1: Deliverable 1 (k128 MXFP4 Batch Head + Hardened DSGB10_CF_MLP_BATCH=1 + Async MH Overlap)
+// TEST 1: Deliverable 1 (k128 MXFP4 Batch Head + Hardened SPARK_TP4_CF_MLP_BATCH=1 + Async MH Overlap)
 // =================================================================================================
 void test_deliverable1_dspark() {
   std::printf("\n=== [Test 1] DSpark k128 MXFP4 Batch Head + Hardened CF-MLP Batch (R=1..224) ===\n");
@@ -177,7 +177,7 @@ void test_deliverable1_dspark() {
     CUDA_CHECK(cudaFree(d_S4));
   }
 
-  // 1B: Hardened DSGB10_CF_MLP_BATCH=1 across R = 1, 2, 3, 4, 15, 32, 33, 64, 128, 224 + adversarial NaN/Inf/zero-sd
+  // 1B: Hardened SPARK_TP4_CF_MLP_BATCH=1 across R = 1, 2, 3, 4, 15, 32, 33, 64, 128, 224 + adversarial NaN/Inf/zero-sd
   {
     constexpr int vrows = 256;
     constexpr int kVocabSmall = vrows;
@@ -270,7 +270,7 @@ void test_deliverable1_dspark() {
       CUDA_CHECK(cudaFree(d_logits));
       CUDA_CHECK(cudaFree(d_bconf));
     }
-    std::printf("  [1B] DSGB10_CF_MLP_BATCH=1 hardened across m=1..224 (ndb=3,5,7 + NaN/Inf/sd=0 stress): 0 NaNs, 0 OOB PASS\n");
+    std::printf("  [1B] SPARK_TP4_CF_MLP_BATCH=1 hardened across m=1..224 (ndb=3,5,7 + NaN/Inf/sd=0 stress): 0 NaNs, 0 OOB PASS\n");
     CUDA_CHECK(cudaFree(d_membed));
     CUDA_CHECK(cudaFree(d_mhead));
     CUDA_CHECK(cudaFree(d_mscale));
@@ -379,7 +379,7 @@ void test_deliverable1_dspark() {
       CHECK_EQ(diffs == 0, "%s KV window bit diffs=%zu", tag, diffs);
       return diffs;
     };
-    const size_t solo_d = cmp_windows("DSGB10_DRAFT_ASYNC_MH solo");
+    const size_t solo_d = cmp_windows("SPARK_TP4_DRAFT_ASYNC_MH solo");
 
     // Wide accept (R=64): sync vs prep_main_hidden_async + accept_wide(..., true) AND accept_wide_pingpong!
     std::vector<int> h_wpos(Rw), h_wslot(Rw);
@@ -401,7 +401,7 @@ void test_deliverable1_dspark() {
     CUDA_CHECK(cudaStreamWaitEvent(main_s, ev_done, 0));
     d_opt.accept_wide(d_mh, Rw, d_wpos, d_wslot, main_s, true);
     CUDA_CHECK(cudaStreamSynchronize(main_s));
-    const size_t wide_d = cmp_windows("DSGB10_DRAFT_ASYNC_MH wide");
+    const size_t wide_d = cmp_windows("SPARK_TP4_DRAFT_ASYNC_MH wide");
 
     // Wide ping-pong accept (R=64) vs unsplit accept_wide:
     model::detail::WidePingPong pp;
@@ -410,7 +410,7 @@ void test_deliverable1_dspark() {
     CUDA_CHECK(cudaStreamSynchronize(main_s));
     const size_t pp_d = cmp_windows("Draft::accept_wide_pingpong");
 
-    std::printf("  [1C] DSGB10_DRAFT_ASYNC_MH (solo=%zu, wide=%zu) + accept_wide_pingpong (%zu) KV window bit diffs: 0 PASS\n",
+    std::printf("  [1C] SPARK_TP4_DRAFT_ASYNC_MH (solo=%zu, wide=%zu) + accept_wide_pingpong (%zu) KV window bit diffs: 0 PASS\n",
                 solo_d, wide_d, pp_d);
 
     CUDA_CHECK(cudaFree(d_wpos));
@@ -841,7 +841,7 @@ void test_deliverable3_fp8x(bool run_bench) {
 }
 
 // =================================================================================================
-// TEST 4: Deliverable 4 (Dual Micro-Batch Compute/Comm Ping-Pong, DSGB10_WIDE_PINGPONG=1)
+// TEST 4: Deliverable 4 (Dual Micro-Batch Compute/Comm Ping-Pong, SPARK_TP4_WIDE_PINGPONG=1)
 // =================================================================================================
 void test_deliverable4_pingpong() {
   std::printf("\n=== [Test 4] Dual Micro-Batch Compute/Comm Ping-Pong (WidePingPong) ===\n");
@@ -1050,7 +1050,7 @@ void test_deliverable5_s3fifo() {
   // 5C: RAM-bounded budget helper check
   const size_t auto_b = engram::engram_hot_cache_bytes(~size_t(0));
   CHECK_EQ(auto_b > 0 && auto_b <= (size_t(1536) << 20), "engram_hot_cache_bytes unexpected: %zu", auto_b);
-  std::printf("  [5C] engram_hot_cache_bytes(auto)=%.1f MiB (bounded safely by available RAM & DSGB10_KEEP_GIB) PASS\n",
+  std::printf("  [5C] engram_hot_cache_bytes(auto)=%.1f MiB (bounded safely by available RAM & SPARK_TP4_KEEP_GIB) PASS\n",
               auto_b / 1048576.0);
 }
 
@@ -1164,7 +1164,7 @@ void test_deliverable6_spill_and_copy() {
   CUDA_CHECK(cudaFree(d_src));
   CUDA_CHECK(cudaFree(d_dst));
 
-  // 6C: Cluster-Wide Immutable CopySam Repo Seed (DSGB10_COPY_REPO_SEED=1) + Zero Cross-Session Leakage
+  // 6C: Cluster-Wide Immutable CopySam Repo Seed (SPARK_TP4_COPY_REPO_SEED=1) + Zero Cross-Session Leakage
   {
     std::vector<int32_t> repo_toks;
     for (int i = 0; i < 2048; ++i) repo_toks.push_back(10000 + (i % 500));

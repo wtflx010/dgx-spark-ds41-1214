@@ -319,7 +319,7 @@ void open_link(Link& L, const char* devname, int gid_index, const std::string& i
   // Strict MR for flags (a flag written after data must not overtake it).
   L.mr = ibv_reg_mr(L.pd, region, bytes, IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE);
   if (!L.mr) die("%s: ibv_reg_mr(%zu bytes): %s", devname, bytes, strerror(errno));
-  // PCIe Relaxed Ordering MR for bulk data transfers (DSGB10_RING_RO=1 local, 2 local+remote).
+  // PCIe Relaxed Ordering MR for bulk data transfers (SPARK_TP4_RING_RO=1 local, 2 local+remote).
   L.mr_ro = ibv_reg_mr(L.pd, region, bytes,
                        IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE | IBV_ACCESS_RELAXED_ORDERING);
   if (!L.mr_ro) L.mr_ro = L.mr;
@@ -393,7 +393,7 @@ void connect_link(Link& L, const char* devname, int gid_index) {
                         IBV_QP_MAX_QP_RD_ATOMIC))
     die("%s: qp rts: %s", devname, strerror(errno));
   static const int ro_mode = [] {
-    const char* e = std::getenv("DSGB10_RING_RO");
+    const char* e = std::getenv("SPARK_TP4_RING_RO");
     return (e && *e) ? std::atoi(e) : 2;
   }();
   L.data_lkey = (ro_mode >= 1 && L.mr_ro) ? L.mr_ro->lkey : L.mr->lkey;
@@ -486,8 +486,8 @@ struct Ring::Impl {
   Link to_opp[kDomains];  // direct mode only: straight to the opposite rank
   bool direct = false;
   bool merge = false;
-  bool ring_opp = false;  // DSGB10_RING_DIRECT=3: opposite rank via per-domain hairpinned ring transit
-  uint32_t direct_max_bytes = 0;  // DSGB10_RING_DIRECT_MAX: 0=unlimited; n > limit uses 0-drop RDMA relay
+  bool ring_opp = false;  // SPARK_TP4_RING_DIRECT=3: opposite rank via per-domain hairpinned ring transit
+  uint32_t direct_max_bytes = 0;  // SPARK_TP4_RING_DIRECT_MAX: 0=unlimited; n > limit uses 0-drop RDMA relay
   bool use_direct(uint32_t n) const { return direct && (direct_max_bytes == 0 || n <= direct_max_bytes); }
   int rs_bal = 0;      // direct mode: how a reduce-scatter's neighbour quarters use the two domains (Options::rs_bal)
   // statistics (Options::stats_s): proxy thread only
@@ -558,9 +558,9 @@ struct Ring::Impl {
 
 int resolve_idle_backoff_ms(int opt_ms) {
   if (opt_ms >= 0) return opt_ms;
-  if (const char* s = std::getenv("DSGB10_PROXY_SPIN"); s && std::atoi(s) != 0) return 0;
-  if (const char* b = std::getenv("DSGB10_PROXY_BACKOFF_MS"); b && *b) return std::max(0, std::atoi(b));
-  const char* e = std::getenv("DSGB10_RING_IDLE_MS");
+  if (const char* s = std::getenv("SPARK_TP4_PROXY_SPIN"); s && std::atoi(s) != 0) return 0;
+  if (const char* b = std::getenv("SPARK_TP4_PROXY_BACKOFF_MS"); b && *b) return std::max(0, std::atoi(b));
+  const char* e = std::getenv("SPARK_TP4_RING_IDLE_MS");
   if (e && *e) {
     const int v = std::atoi(e);
     return v < 0 ? 0 : v;
@@ -583,16 +583,16 @@ Ring::Ring(const Options& o) : impl_(new Impl) {
   I.opt.idle_backoff_ms = resolve_idle_backoff_ms(o.idle_backoff_ms);
   const bool net = o.mode == Options::kRing;
   if (net) {
-    const char* e = std::getenv("DSGB10_RING_DIRECT");
+    const char* e = std::getenv("SPARK_TP4_RING_DIRECT");
     const int v = o.direct >= 0 ? o.direct : (e ? atoi(e) : 0);
     I.direct = v != 0;
     I.merge = v >= 2;
     I.ring_opp = v >= 3;
-    const char* dm = std::getenv("DSGB10_RING_DIRECT_MAX");
+    const char* dm = std::getenv("SPARK_TP4_RING_DIRECT_MAX");
     I.direct_max_bytes = (dm && *dm) ? (uint32_t)std::strtoul(dm, nullptr, 10) : 0u;
-    const char* b = std::getenv("DSGB10_RING_RSBAL");
+    const char* b = std::getenv("SPARK_TP4_RING_RSBAL");
     I.rs_bal = o.rs_bal >= 0 ? o.rs_bal : (b ? atoi(b) : 0);
-    const char* cs = std::getenv("DSGB10_COMM_STATS");
+    const char* cs = std::getenv("SPARK_TP4_COMM_STATS");
     I.stats_s = o.stats_s >= 0 ? o.stats_s : (cs ? atoi(cs) : 0);
   }
   if (net || o.rank < 0) I.F = &fleet(o.fleet);
@@ -621,7 +621,7 @@ Ring::Ring(const Options& o) : impl_(new Impl) {
                 I.region.ptr, I.region.size, rd());
       open_link(I.to_prev[d], F.prev_dev[d].c_str(), F.gid_index, me.prev_ip[d], key + "PREV_IP" + dd, F.file,
                 I.region.ptr, I.region.size, rd());
-      // Opposite rank: switched fleets use next_dev[d]; hairpinned switchless rings (DSGB10_RING_DIRECT=3)
+      // Opposite rank: switched fleets use next_dev[d]; hairpinned switchless rings (SPARK_TP4_RING_DIRECT=3)
       // pair opposite ranks across the same transit neighbor per domain: (rank>=2)^(d==1) selects prev_dev[d].
       if (I.direct) {
         const bool op = I.ring_opp && ((I.rank >= 2) ^ (d == 1));
@@ -670,7 +670,7 @@ Ring::Ring(const Options& o) : impl_(new Impl) {
   barrier();  // every QP is ready to receive before anyone sends
   if (o.mode != Options::kLoopNone) I.proxy = std::thread([&I] {
     int pcpu = I.opt.proxy_cpu;
-    if (const char* ep = std::getenv("DSGB10_PROXY_CPU"); ep && *ep) pcpu = std::atoi(ep);
+    if (const char* ep = std::getenv("SPARK_TP4_PROXY_CPU"); ep && *ep) pcpu = std::atoi(ep);
     else if (pcpu == 5 && sysconf(_SC_NPROCESSORS_ONLN) >= 20) pcpu = 19;
     if (pcpu >= 0 && pcpu < CPU_SETSIZE) {
       cpu_set_t cs;
@@ -778,9 +778,9 @@ void Ring::Impl::bootstrap() {
   recv_all(sock_prev, got_p, sizeof got_p);
   if (got_n[0] != next || got_p[0] != prev) die("comm: ring order mismatch (%d, %d)", got_n[0], got_p[0]);
   if (got_n[1] != (int32_t)L.cap || got_p[1] != (int32_t)L.cap) die("comm: ranks disagree on cap");
-  if (got_n[2] != hello[2] || got_p[2] != hello[2]) die("comm: ranks disagree on direct mode (DSGB10_RING_DIRECT)");
+  if (got_n[2] != hello[2] || got_p[2] != hello[2]) die("comm: ranks disagree on direct mode (SPARK_TP4_RING_DIRECT)");
   if (got_n[3] != hello[3] || got_p[3] != hello[3])
-    die("comm: ranks disagree on direct max bytes (DSGB10_RING_DIRECT_MAX: %u/%u/%u)", (uint32_t)hello[3],
+    die("comm: ranks disagree on direct max bytes (SPARK_TP4_RING_DIRECT_MAX: %u/%u/%u)", (uint32_t)hello[3],
         (uint32_t)got_n[3], (uint32_t)got_p[3]);
   send_all(sock_next, mine_next, sizeof mine_next);
   send_all(sock_prev, mine_prev, sizeof mine_prev);

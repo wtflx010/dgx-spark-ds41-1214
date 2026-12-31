@@ -13,7 +13,7 @@
 //      1023, 1024}, ratio = {1, 2}, single & ragged multi-session batches (R = 1, 8, 16), and reindex
 //      blocks (L=24,28,32,36) with poisoned NaN / +max future KV and index entries: proves 0-bit future
 //      token leakage and 0-bit cross-unit bleed.
-//   5. CERT=2 Gumbel-max sound pruning + DSGB10_WIDE_BF16RS=1 4-rank partial-sum rounding bounds.
+//   5. CERT=2 Gumbel-max sound pruning + SPARK_TP4_WIDE_BF16RS=1 4-rank partial-sum rounding bounds.
 
 #include <cuda_bf16.h>
 #include <cuda_fp8.h>
@@ -839,10 +839,10 @@ void test_causal_attn_and_indexer_gpu() {
 }
 
 // =================================================================================================
-// 5. CERT=2 Gumbel-Max Soundness & DSGB10_WIDE_BF16RS=1 Rounding Bound Verification
+// 5. CERT=2 Gumbel-Max Soundness & SPARK_TP4_WIDE_BF16RS=1 Rounding Bound Verification
 // =================================================================================================
 void test_cert_and_bf16rs_bounds() {
-  std::printf("[5/5] CERT=2 Gumbel-max sound pruning & DSGB10_WIDE_BF16RS=1 rounding bounds...\n");
+  std::printf("[5/5] CERT=2 Gumbel-max sound pruning & SPARK_TP4_WIDE_BF16RS=1 rounding bounds...\n");
   constexpr int V = 256;
   const float temps[] = {0.0f, 0.1f, 0.6f, 1.0f, 1.5f};
   int false_prunes = 0;
@@ -878,7 +878,7 @@ void test_cert_and_bf16rs_bounds() {
   }
   expect(false_prunes == 0, "CERT=2 Gumbel-max pruning retains exact winner across 2,000 trials (0 false prunes)");
 
-  // DSGB10_WIDE_BF16RS=1: each of 4 ranks converts FP32 partial p_r -> BF16 before RDMA reduce-scatter,
+  // SPARK_TP4_WIDE_BF16RS=1: each of 4 ranks converts FP32 partial p_r -> BF16 before RDMA reduce-scatter,
   // summed in FP32 and rounded to BF16. Bound: |sum_bf16_pre - sum_fp32| <= 2^-8 * sum_r |p_r| + 1e-6 * sum_r |p_r|.
   int rs_bound_viol = 0;
   for (int it = 0; it < 100000; ++it) {
@@ -894,7 +894,7 @@ void test_cert_and_bf16rs_bounds() {
     const float bound = (1.0f / 256.0f) * sum_abs + 1e-6f * sum_abs + 1e-35f;
     if (!std::isfinite(sum_bf16_in) || err > bound) ++rs_bound_viol;
   }
-  expect(rs_bound_viol == 0, "DSGB10_WIDE_BF16RS=1 4-rank partial-sum BF16 bound holds across 100,000 vectors");
+  expect(rs_bound_viol == 0, "SPARK_TP4_WIDE_BF16RS=1 4-rank partial-sum BF16 bound holds across 100,000 vectors");
 }
 
 }  // namespace

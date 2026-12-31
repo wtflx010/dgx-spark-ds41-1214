@@ -2,7 +2,7 @@
 # Run one ring binary on all four boxes: ranks 1-3 detached on the workers, rank 0 here in the
 # foreground. The boxes come from the fleet file (FLEET=FILE; default fleet/homelab.conf), which goes
 # beside the binary as fleet.conf on every box. Logs: LOG_DIR/<name>.<rank>.log on each box
-# (~/dsgb10/logs here); worker log tails are printed after.
+# (~/spark_tp4/logs here); worker log tails are printed after.
 # usage: engine/comm/run4.sh <binary> [args...]
 set -u
 . "$(dirname "$0")/../server/fleet.sh"

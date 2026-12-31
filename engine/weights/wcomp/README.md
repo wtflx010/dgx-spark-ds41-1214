@@ -5,9 +5,9 @@ They run on the CPU only and read a rank file without loading it.
 
 ```sh
 g++ -O2 -std=c++17 -o wcomp wcomp.cpp
-./wcomp /data/dsgb10/weights/rank0.dsw --list > toc_list.txt
+./wcomp /data/spark_tp4/weights/rank0.dsw --list > toc_list.txt
 # the study's sample: sample_names.txt, with --max-mb 64 before embed.weight (bf16 sampled in 4 MiB chunks)
-nice -n 19 ionice -c3 ./wcomp /data/dsgb10/weights/rank0.dsw --expert-stride 8 <names...> > sample.jsonl
+nice -n 19 ionice -c3 ./wcomp /data/spark_tp4/weights/rank0.dsw --expert-stride 8 <names...> > sample.jsonl
 python3 analyze.py sample.jsonl   # bits per code by weight kind -> summary.json, stats.json
 python3 project.py [overhead]     # bytes per rank and ms per step by scheme (overhead: 0.0025 by default)
 ```
@@ -31,7 +31,7 @@ Part 3 costs fixed-length codes with these:
 
 ```sh
 g++ -O2 -std=c++17 -o wfix wfix.cpp
-nice -n 19 ionice -c3 ./wfix /data/dsgb10/weights/rank0.dsw --expert-stride 8 $(cat wfix_names.txt) > fix.jsonl
+nice -n 19 ionice -c3 ./wfix /data/spark_tp4/weights/rank0.dsw --expert-stride 8 $(cat wfix_names.txt) > fix.jsonl
 nvcc -std=c++20 -O3 -gencode arch=compute_121a,code=sm_121a -cubin fixdec.cu -o fixdec.cubin
 cuobjdump -sass fixdec.cubin > fixdec.sass && python3 sass_loops.py fixdec.sass
 python3 fixcost.py fix.jsonl      # ms at k = 1 and 6 rows, decode hidden and at v2's exposure

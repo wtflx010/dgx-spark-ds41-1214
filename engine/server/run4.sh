@@ -2,21 +2,21 @@
 # Run the engine on all four boxes: ranks 1-3 detached on the workers, rank 0 here in the foreground
 # (docs/engine.md). Every rank gets the same arguments. The boxes and their directories come from the
 # fleet file (FLEET=FILE; default fleet/homelab.conf), which is installed beside the engine as fleet.conf
-# on every box. Logs: LOG_DIR/dsgb10_rank.<rank>.log on each box (~/dsgb10/logs here); the workers' log
+# on every box. Logs: LOG_DIR/spark-tp4-rank.<rank>.log on each box (~/spark_tp4/logs here); the workers' log
 # tails are printed at the end.
 #   engine/server/run4.sh --mode prefill --inject            # TIMEOUT=seconds (default 3600)
 #   engine/server/run4.sh stop                               # stop every rank (rank 0 first)
 #   WRAP="nsys profile ..." engine/server/run4.sh ...        # rank 0 under a wrapper (a profiler);
 #                                                            # WRAP_RANK=r wraps rank r instead
-# Runs take the ring lock (the fleet's RING_LOCK on rank 0, /data/dsgb10/ring.lock here; who holds it:
+# Runs take the ring lock (the fleet's RING_LOCK on rank 0, /data/spark_tp4/ring.lock here; who holds it:
 # ring.owner) and wait for it up to LOCK_WAIT seconds (default 7200): a second run would kill the first
 # one's ranks and overwrite its binaries. Set OWNER to say who is running. The service lends the ring to
-# a run that waits, once it has had no request for DSGB10_YIELD_IDLE_S (600 s by default; production
+# a run that waits, once it has had no request for SPARK_TP4_YIELD_IDLE_S (600 s by default; production
 # 120 s) (ringlock.sh; docs/engine.md, "Borrowing the ring"), and takes it back as soon as requests
 # wait: the run is preempted (its ranks stopped; exit 76) unless PREEMPT=0. Other big GPU jobs take the
 # lock with ring.sh.
 set -u
-NAME=dsgb10_rank
+NAME=spark-tp4-rank
 BIN=${BIN:-$(dirname "$0")/../build/server/$NAME}
 T=${TIMEOUT:-3600}
 . "$(dirname "$0")/ringlock.sh"  # the fleet file (fleet.sh) and the ring lock

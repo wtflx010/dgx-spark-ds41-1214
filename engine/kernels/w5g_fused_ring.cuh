@@ -1,8 +1,8 @@
 // Wave 5 Phase G:
 //   1. Fused Persistent AllReduce-Sum + mHC (hc_post/hc_comb/hc_pre) + RMSNorm + MXFP8/H_32
-//      Activation Quant for low-row decode (M <= kLowRows = 8, DSGB10_FUSED_AR_MHC=1 default).
+//      Activation Quant for low-row decode (M <= kLowRows = 8, SPARK_TP4_FUSED_AR_MHC=1 default).
 //   2. Speculative k+1 Sparse KV-Page L2 Prefetch for 128K-1M decode
-//      (DSGB10_KV_L2_PREFETCH=1 default, 100% lossless pure cache hint).
+//      (SPARK_TP4_KV_L2_PREFETCH=1 default, 100% lossless pure cache hint).
 #pragma once
 
 #include <cstddef>
@@ -140,11 +140,11 @@ extern "C" void w5g_l2pf_kv_pages_impl(const w5g::W5gKvPrefetchArgs* args, int p
 // ---- Deliverable 1: Fused AllReduce + mHC + RMSNorm + MXFP8/H_32 Quant (implemented in model/fused.cu) ----
 namespace model::ops {
 
-// DSGB10_FUSED_AR_MHC (default 1): enable single-launch fused kernel for M <= kLowRows (8).
+// SPARK_TP4_FUSED_AR_MHC (default 1): enable single-launch fused kernel for M <= kLowRows (8).
 bool fused_ar_mhc_enabled();
-// Runtime override for testing (-1 = env var DSGB10_FUSED_AR_MHC, 0 = unfused, 1 = fused).
+// Runtime override for testing (-1 = env var SPARK_TP4_FUSED_AR_MHC, 0 = unfused, 1 = fused).
 void set_fused_ar_mhc_override(int mode);
-// DSGB10_FUSED_AR_MHC_WIDE (default ON when DSGB10_FUSED_AR_MHC=1): fuse wide R=9..896 bulk AR + mHC + RMSNorm + quant.
+// SPARK_TP4_FUSED_AR_MHC_WIDE (default ON when SPARK_TP4_FUSED_AR_MHC=1): fuse wide R=9..896 bulk AR + mHC + RMSNorm + quant.
 bool fused_ar_mhc_wide_enabled();
 void set_fused_ar_mhc_wide_override(int mode);
 
@@ -195,9 +195,9 @@ void rmsnorm_5120_had_quant(const __nv_bfloat16* yraw, const __nv_bfloat16* norm
 // ---- Deliverable 2: Speculative k+1 Sparse KV-Page L2 Prefetch (l2pf.cu + indexer.cu + sparse_attn.cu) ----
 namespace dsk {
 
-// DSGB10_KV_L2_PREFETCH (default 1): enable speculative k+1 sparse KV-page L2 prefetch for kv_len >= 16384.
+// SPARK_TP4_KV_L2_PREFETCH (default 1): enable speculative k+1 sparse KV-page L2 prefetch for kv_len >= 16384.
 bool kv_l2_prefetch_enabled();
-// Runtime override for testing (-1 = env var DSGB10_KV_L2_PREFETCH, 0 = off, 1 = on).
+// Runtime override for testing (-1 = env var SPARK_TP4_KV_L2_PREFETCH, 0 = off, 1 = on).
 void set_kv_l2_prefetch_override(int mode);
 
 // Direct launch of k_kv_page_l2_prefetch (explicit block list or ring-backed), async on stream s.
@@ -207,7 +207,7 @@ void kv_page_l2_prefetch(const w5g::W5gKvPrefetchArgs& args, bool pdl, cudaStrea
 
 namespace attn {
 
-// Env var query & test override inside dsattn (reads DSGB10_KV_L2_PREFETCH, default 1).
+// Env var query & test override inside dsattn (reads SPARK_TP4_KV_L2_PREFETCH, default 1).
 bool w5g_kv_prefetch_enabled();
 void w5g_set_kv_prefetch_override(int mode);
 

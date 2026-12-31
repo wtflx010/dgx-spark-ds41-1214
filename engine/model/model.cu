@@ -35,7 +35,7 @@ namespace {
 
 // Bench only (Model::set_route_shift): row blockIdx.x's router logits [kExperts] rotated by
 // shift * (row / group).
-// DIAGNOSTICS (DSGB10_ROUTE_DUMP=FILE, rank 0): layer L's routed experts of every row into a ring by step,
+// DIAGNOSTICS (SPARK_TP4_ROUTE_DUMP=FILE, rank 0): layer L's routed experts of every row into a ring by step,
 // with the step's rows, slots and positions; the host appends each finished step to FILE (wait()).
 __global__ void k_route_copy(const int* ridx, const ops::StepIn* in, int L, RouteRec* ring) {
   RouteRec& rr = ring[in->step % kRouteRing];
@@ -48,7 +48,7 @@ __global__ void k_route_copy(const int* ridx, const ops::StepIn* in, int L, Rout
   }
 }
 
-// DSGB10_GATE_SEP=1: a kernel that does nothing, launched without PDL between the router gate's GEMV and
+// SPARK_TP4_GATE_SEP=1: a kernel that does nothing, launched without PDL between the router gate's GEMV and
 // the MoE (model.cu ffn). At 2-4 rows the gate's 48 CTAs and moe_up's grid otherwise share the SMs while the gate
 // streams its rows; with the gate ended first a tool step is 0.28 / 0.62 / 0.78 ms shorter at 2 / 3 / 4 rows.
 __global__ void k_gate_sep(const float* gl, int* sink) {
@@ -68,18 +68,18 @@ thread_local int g_w5l_attn_normed_layer = -1;
 thread_local bool g_w5l_inj_active = false;
 
 }  // namespace
-// copy drafts (docs/copy.md): DSGB10_EXACT_SOLO=mask (bit i: the wide bucket ops::wide_bucket_rows(i)): the batch step graph
-// gets a second body for each of those buckets, captured with DSGB10_NORM_EXACT / DSGB10_WIDE_EXACT in force
+// copy drafts (docs/copy.md): SPARK_TP4_EXACT_SOLO=mask (bit i: the wide bucket ops::wide_bucket_rows(i)): the batch step graph
+// gets a second body for each of those buckets, captured with SPARK_TP4_NORM_EXACT / SPARK_TP4_WIDE_EXACT in force
 // (g_xbody), and a step takes it when all its rows are ONE entry's and it is wide (17+ rows): a copy step of a request
 // that decodes alone (without copy drafts one entry never has more than kSessTok rows). Every other step (1..16
-// rows, or two or more entries) runs the bodies and kernels of before, bit for bit; DSGB10_NORM_EXACT and
-// DSGB10_WIDE_EXACT then act in the solo bodies only. 0 / unset: no extra body, the two variables act as before.
+// rows, or two or more entries) runs the bodies and kernels of before, bit for bit; SPARK_TP4_NORM_EXACT and
+// SPARK_TP4_WIDE_EXACT then act in the solo bodies only. 0 / unset: no extra body, the two variables act as before.
 namespace detail {
 bool g_xbody = false;
 bool g_ctail = false;
 int exact_solo() {
   static const int v = [] {
-    const char* e = getenv("DSGB10_EXACT_SOLO");
+    const char* e = getenv("SPARK_TP4_EXACT_SOLO");
     const int m = e && *e ? atoi(e) & ((1 << std::min(ops::kNumWideBuckets, 24)) - 1) : 0;
     return m;
   }();
@@ -88,10 +88,10 @@ int exact_solo() {
 }  // namespace detail
 int gsample_mode() {
   static const int v = [] {
-    const char* e = getenv("DSGB10_GSAMPLE");
+    const char* e = getenv("SPARK_TP4_GSAMPLE");
     const int m = e && *e ? atoi(e) : 0;
-    if (m < 0 || m > 2) die("DSGB10_GSAMPLE=%s: 0, 1 or 2", e);
-    if (m) std::fprintf(stderr, "sample: DSGB10_GSAMPLE=%d: %s on the Gumbel path (top-p / top-k rows: Gumbel-max among the kept tokens)\n", m,
+    if (m < 0 || m > 2) die("SPARK_TP4_GSAMPLE=%s: 0, 1 or 2", e);
+    if (m) std::fprintf(stderr, "sample: SPARK_TP4_GSAMPLE=%d: %s on the Gumbel path (top-p / top-k rows: Gumbel-max among the kept tokens)\n", m,
                         m == 1 ? "sampled requests without a client seed" : "every sampled request");
     return m;
   }();
@@ -102,41 +102,41 @@ ops::StepSamp samp_of(const Sampling& s) { return ops::StepSamp{s.seed, s.temper
 
 // night (technique 5): at 9..16 rows the normed GEMVs' prologue (every CTA normalising all rows) made wq_b,
 // wq_a+wkv and the gate run at 50-150 GB/s; one rmsnorm launch, then the plain r16 GEMVs, gives the same bits
-// (test_kernels rows16 checks fused == unfused). DSGB10_FUSED16=1 restores the fused prologues.
-// DSGB10_WIDE_SH=1: the wide step's shared expert (moe_prefill phase 2: its w1 + w3 SwiGLU GEMM and its
+// (test_kernels rows16 checks fused == unfused). SPARK_TP4_FUSED16=1 restores the fused prologues.
+// SPARK_TP4_WIDE_SH=1: the wide step's shared expert (moe_prefill phase 2: its w1 + w3 SwiGLU GEMM and its
 // w2 GEMM, 8.9 MB a layer) on the side stream sb from ffn_norm on, beside the gate GEMM (3 CTAs), router_topk (1 CTA) and
 // the bucketing, which today run one after another with the shared expert (9 CTAs) between the router and the routed
 // experts: ~225 us a layer before the routed experts start, with most SMs idle. It needs only the normed, quantised
 // input, not the routes. The same kernels on the same inputs, so every output has the same bits.
 bool wide_sh() {
-  static const bool u = getenv("DSGB10_WIDE_SH") && atoi(getenv("DSGB10_WIDE_SH"));
+  static const bool u = getenv("SPARK_TP4_WIDE_SH") && atoi(getenv("SPARK_TP4_WIDE_SH"));
   return u;
 }
 
-// DSGB10_WIDE_AR=1: a wide step's all-reduces move 1.31 MB (FFN, fp32) and 0.66 MB (attention, bf16) a
+// SPARK_TP4_WIDE_AR=1: a wide step's all-reduces move 1.31 MB (FFN, fp32) and 0.66 MB (attention, bf16) a
 // rank; k_allreduce_hc_wide has every rank receive the other three's partials whole (3x the payload through its one
 // 200G port: 250 and 150 us a call, 14 % of a 64-row step). comm::allreduce_bulk_* reduces each quarter on one rank and
 // all-gathers the sums (1.5x the payload), then the separate kernels finish: the same sums in the same order and the
 // same hc_post / hc_pre arithmetic (ops.h: allreduce_hc is bit-identical to this chain).
 bool wide_ar() {
-  static const bool u = getenv("DSGB10_WIDE_AR") && atoi(getenv("DSGB10_WIDE_AR"));
+  static const bool u = getenv("SPARK_TP4_WIDE_AR") && atoi(getenv("SPARK_TP4_WIDE_AR"));
   return u;
 }
 
-// DSGB10_WIDE_AR=2: as 1, and the FFN's bulk all-reduce rounds each reduced quarter to bf16 on the rank
+// SPARK_TP4_WIDE_AR=2: as 1, and the FFN's bulk all-reduce rounds each reduced quarter to bf16 on the rank
 // that sums it, before the all-gather (comm::allreduce_bulk_f32_bf16): the all-gather carries half the bytes and the
 // separate f32_to_bf16 kernel goes. The fp32 sums and the one rounding (__float2bfloat16_rn) are the same.
 bool wide_ar2() {
-  static const bool u = getenv("DSGB10_WIDE_AR") && atoi(getenv("DSGB10_WIDE_AR")) >= 2;
+  static const bool u = getenv("SPARK_TP4_WIDE_AR") && atoi(getenv("SPARK_TP4_WIDE_AR")) >= 2;
   return u;
 }
 
-// DSGB10_AR_BULK=F[,A] (needs DSGB10_WIDE_AR): rows from which the FFN (F) and the attention (A)
+// SPARK_TP4_AR_BULK=F[,A] (needs SPARK_TP4_WIDE_AR): rows from which the FFN (F) and the attention (A)
 // all-reduce run as the bulk chain; unset: kDecodeRows + 1 for both (wide steps only, as before).
 int ar_bulk_min(int attn) {
   static int m[3] = {0, kDecodeRows + 1, kDecodeRows + 1};
   if (!m[0]) {
-    if (const char* e = getenv("DSGB10_AR_BULK")) {
+    if (const char* e = getenv("SPARK_TP4_AR_BULK")) {
       sscanf(e, "%d,%d", &m[1], &m[2]);
       for (int i = 1; i < 3; ++i) m[i] = m[i] < 2 ? 2 : m[i];
       fprintf(stderr, "wide_ar: bulk all-reduce chain from %d rows (FFN), %d rows (attention)\n", m[1], m[2]);
@@ -145,73 +145,73 @@ int ar_bulk_min(int attn) {
   }
   return m[1 + attn];
 }
-// exact: DSGB10_WIDE_EXACT=bits runs parts of a wide step's body (17..64 rows) through the decode kernels in groups of
+// exact: SPARK_TP4_WIDE_EXACT=bits runs parts of a wide step's body (17..64 rows) through the decode kernels in groups of
 // kDecodeRows rows, each row computing what it computes in a 16-row step (the weights are read once per group):
 // 1 wq_a + wkv and wq_b, 2 wo_a + wo_b, 4 the router gate, 8 the MoE, 16 the Engram's GEMV. 0 (default): the wide body.
 // exact wide steps (docs/copy.md): bit 64 runs the families selected by bits 1..16 through the row-group kernels instead
 // (dsk::gemv_fp8_rows, gemv_woa_rows, gemv_bf16_rows, moe_rows): the same bits, the weights read once for all the rows.
-// 95 = the whole exact wide body, fast. DSGB10_WIDE_EXACT_GQ (0, 2, 4): moe_rows' groups a pass.
-// copy drafts: with DSGB10_EXACT_SOLO (exact_solo(), below) only inside the solo bodies (g_xbody): every other step keeps
+// 95 = the whole exact wide body, fast. SPARK_TP4_WIDE_EXACT_GQ (0, 2, 4): moe_rows' groups a pass.
+// copy drafts: with SPARK_TP4_EXACT_SOLO (exact_solo(), below) only inside the solo bodies (g_xbody): every other step keeps
 // the kernels of before.
 int wide_exact() {
-  static const int v = getenv("DSGB10_WIDE_EXACT") ? atoi(getenv("DSGB10_WIDE_EXACT")) : 0;
+  static const int v = getenv("SPARK_TP4_WIDE_EXACT") ? atoi(getenv("SPARK_TP4_WIDE_EXACT")) : 0;
   return exact_solo() && !g_xbody ? 0 : v;
 }
 int wide_rows_maxr() {
   static const int v = [] {
-    const int x = getenv("DSGB10_WIDE_ROWS_MAXR") ? atoi(getenv("DSGB10_WIDE_ROWS_MAXR")) : 0;
+    const int x = getenv("SPARK_TP4_WIDE_ROWS_MAXR") ? atoi(getenv("SPARK_TP4_WIDE_ROWS_MAXR")) : 0;
     return x < 0 ? 0 : x > 64 ? 64 : x;
   }();
   return v;
 }
 int wide_rows_bits(int R) {
-  static const int b = getenv("DSGB10_WIDE_ROWS_BITS") ? atoi(getenv("DSGB10_WIDE_ROWS_BITS")) : 72;
+  static const int b = getenv("SPARK_TP4_WIDE_ROWS_BITS") ? atoi(getenv("SPARK_TP4_WIDE_ROWS_BITS")) : 72;
   return (R > kDecodeRows && R <= wide_rows_maxr()) ? b : 0;
 }
 int wide_gq() {
-  static const int v = getenv("DSGB10_WIDE_EXACT_GQ") ? atoi(getenv("DSGB10_WIDE_EXACT_GQ")) : 0;
+  static const int v = getenv("SPARK_TP4_WIDE_EXACT_GQ") ? atoi(getenv("SPARK_TP4_WIDE_EXACT_GQ")) : 0;
   return v;
 }
-// exact wide: DSGB10_WIDE_EXACT_MT (1, 2): wo_b's row-group kernel's tiles of 8 weight rows per warp (the same bits; 2
+// exact wide: SPARK_TP4_WIDE_EXACT_MT (1, 2): wo_b's row-group kernel's tiles of 8 weight rows per warp (the same bits; 2
 // halves the activation reads per output: 64 rows of wo_b's input no longer fit L1)
 int wide_mt() {
-  static const int v = getenv("DSGB10_WIDE_EXACT_MT") ? atoi(getenv("DSGB10_WIDE_EXACT_MT")) : 1;
+  static const int v = getenv("SPARK_TP4_WIDE_EXACT_MT") ? atoi(getenv("SPARK_TP4_WIDE_EXACT_MT")) : 1;
   return v == 2 ? 2 : 1;
 }
-// exact: DSGB10_NORM_EXACT=1: the separate RMSNorm launches of a 9..64-row step (attn_norm, q_norm, ffn_norm) add each
+// exact: SPARK_TP4_NORM_EXACT=1: the separate RMSNorm launches of a 9..64-row step (attn_norm, q_norm, ffn_norm) add each
 // row's squares in the order of the fused kernels a step of at most 8 rows runs (their thread count), so a row's normed
 // input has the same bits in a step of any size. 0 / unset: D / 8 threads, as before (the 1/rms may differ in its last
 // bit, which flips a bf16 rounding now and then: rows of a 9..16-row step are then not those of a 1..8-row step).
-// Steps of 9..16 rows only, and wide steps when DSGB10_WIDE_EXACT is set: a plain wide step is not bit-equal whatever
+// Steps of 9..16 rows only, and wide steps when SPARK_TP4_WIDE_EXACT is set: a plain wide step is not bit-equal whatever
 // its norm, and the fused order costs it about 2 % (64 CTAs of 256 threads instead of 640).
 int norm_nt(const dsk::GemvCfg& c, int R) {
-  static const bool on = getenv("DSGB10_NORM_EXACT") && atoi(getenv("DSGB10_NORM_EXACT"));
+  static const bool on = getenv("SPARK_TP4_NORM_EXACT") && atoi(getenv("SPARK_TP4_NORM_EXACT"));
   if (exact_solo() && !g_xbody) return 0;  // copy drafts: the solo bodies only
   return on && (R <= kDecodeRows || wide_exact()) ? 32 * c.wn * c.wk : 0;
 }
-// exact: DSGB10_R16_EXACT=bits runs parts of a 9..16-row step through the kernels of a step of at most 8 rows, in two
+// exact: SPARK_TP4_R16_EXACT=bits runs parts of a 9..16-row step through the kernels of a step of at most 8 rows, in two
 // groups (the weights are read once per group): 1 wq_a + wkv and wq_b, 2 wo_a + wo_b, 4 the router gate, 8 the MoE,
 // 16 the Engram's GEMV, 32 the head. 0 (default): the 16-row kernels.
 int r16_exact() {
-  static const int v = getenv("DSGB10_R16_EXACT") ? atoi(getenv("DSGB10_R16_EXACT")) : 0;
+  static const int v = getenv("SPARK_TP4_R16_EXACT") ? atoi(getenv("SPARK_TP4_R16_EXACT")) : 0;
   return v;
 }
-// exact: DSGB10_OEA's re-routing never touches a step of one session's rows (copy steps); DSGB10_OEA_SOLO=1: it does,
+// exact: SPARK_TP4_OEA's re-routing never touches a step of one session's rows (copy steps); SPARK_TP4_OEA_SOLO=1: it does,
 // as before (any step of MINROWS rows).
 bool oea_solo() {
-  static const bool v = getenv("DSGB10_OEA_SOLO") && atoi(getenv("DSGB10_OEA_SOLO"));
+  static const bool v = getenv("SPARK_TP4_OEA_SOLO") && atoi(getenv("SPARK_TP4_OEA_SOLO"));
   return v;
 }
 
 bool unfused16() {
-  static const bool u = !(getenv("DSGB10_FUSED16") && atoi(getenv("DSGB10_FUSED16")));
+  static const bool u = !(getenv("SPARK_TP4_FUSED16") && atoi(getenv("SPARK_TP4_FUSED16")));
   return u;
 }
 
-// DSGB10_WIDE_FP4 layer guard: honors DSGB10_DEC_FP4_SKIP when set, and defaults to skip=2
-// (keeping L0, L1, L39 pure FP8/BF16) even if DSGB10_DEC_FP4_SKIP is unset.
+// SPARK_TP4_WIDE_FP4 layer guard: honors SPARK_TP4_DEC_FP4_SKIP when set, and defaults to skip=2
+// (keeping L0, L1, L39 pure FP8/BF16) even if SPARK_TP4_DEC_FP4_SKIP is unset.
 int wide_fp4_skip() {
-  static const int s = getenv("DSGB10_DEC_FP4_SKIP") ? atoi(getenv("DSGB10_DEC_FP4_SKIP")) : 2;
+  static const int s = getenv("SPARK_TP4_DEC_FP4_SKIP") ? atoi(getenv("SPARK_TP4_DEC_FP4_SKIP")) : 2;
   return s;
 }
 bool wide_fp4_layer(int L) {
@@ -238,13 +238,13 @@ Model::Impl::Impl(int r, const Options& op) : rank(r), opt(op) {
   if (opt.l2pf) {
     CUDA_CHECK(cudaStreamCreateWithPriority(&sc, cudaStreamNonBlocking, pri_hi));
     l2s = dalloc<dsk::L2pfState>(1);
-    dsk::l2pf_tune_env(rank);  // DSGB10_L2PF
+    dsk::l2pf_tune_env(rank);  // SPARK_TP4_L2PF
   }
   CUDA_CHECK(cudaEventCreateWithFlags(&ev_fork, cudaEventDisableTiming));
   for (auto& e : ev_join) CUDA_CHECK(cudaEventCreateWithFlags(&e, cudaEventDisableTiming));
   for (auto& e : ev_pipe) CUDA_CHECK(cudaEventCreateWithFlags(&e, cudaEventDisableTiming));
   c8k.tiled = c8.tiled = true;
-  hang_tag_on = getenv("DSGB10_HANG_TAG") && atoi(getenv("DSGB10_HANG_TAG")) != 0;
+  hang_tag_on = getenv("SPARK_TP4_HANG_TAG") && atoi(getenv("SPARK_TP4_HANG_TAG")) != 0;
   if (hang_tag_on) {
     CUDA_CHECK(cudaHostAlloc(&hang_tag_h, 4 * sizeof(uint32_t), cudaHostAllocMapped));
     CUDA_CHECK(cudaHostGetDevicePointer(&hang_tag_d, hang_tag_h, 0));
@@ -288,15 +288,15 @@ Model::Impl::Impl(int r, const Options& op) : rank(r), opt(op) {
     std::printf("model: %d session slots, %d of %d positions and %d of %d (%d units)\n", nslots, nbig, opt.max_ctx,
                 nslots - nbig, unit_ctx, nunits);
   use_slot(0);
-  if (const char* e = getenv("DSGB10_GATE_SEP")) {
+  if (const char* e = getenv("SPARK_TP4_GATE_SEP")) {
     if (std::sscanf(e, "%d,%d,%d", &gate_sep, &gate_sep_lo, &gate_sep_hi) < 1 || gate_sep < 0 || gate_sep > 1)
-      die("model: DSGB10_GATE_SEP=%s (MODE[,LO,HI], MODE 0 or 1)", e);
-    if (rank == 0 && gate_sep) std::printf("model: DSGB10_GATE_SEP=%d in steps of %d..%d rows\n", gate_sep, gate_sep_lo, gate_sep_hi);
+      die("model: SPARK_TP4_GATE_SEP=%s (MODE[,LO,HI], MODE 0 or 1)", e);
+    if (rank == 0 && gate_sep) std::printf("model: SPARK_TP4_GATE_SEP=%d in steps of %d..%d rows\n", gate_sep, gate_sep_lo, gate_sep_hi);
   }
-  if (const char* rd = getenv("DSGB10_ROUTE_DUMP"); rd && rank == 0) {
+  if (const char* rd = getenv("SPARK_TP4_ROUTE_DUMP"); rd && rank == 0) {
     route_ring = dalloc<RouteRec>(kRouteRing);
     route_f = fopen(rd, "wb");
-    if (!route_f) die("model: DSGB10_ROUTE_DUMP %s", rd);
+    if (!route_f) die("model: SPARK_TP4_ROUTE_DUMP %s", rd);
   }
   rope_plain = dalloc<float2>((size_t)opt.max_ctx * 32);
   rope_yarn = dalloc<float2>((size_t)opt.max_ctx * 32);
@@ -341,12 +341,12 @@ Model::Impl::Impl(int r, const Options& op) : rank(r), opt(op) {
   ys = dalloc<uint8_t>((size_t)R * kDim / 32);
   oq = dalloc<uint8_t>((size_t)R * kOPart);
   os = dalloc<uint8_t>((size_t)R * kOPart / 32);
-  if (const char* e = getenv("DSGB10_DEC_FP4")) dec_fp4 = atoi(e);
-  if (const char* e = getenv("DSGB10_DEC_GATE")) dec_gate = atoi(e);
-  if (const char* e = getenv("DSGB10_WIDE_FP4")) wide_fp4 = atoi(e);
-  dec_hadamard = dsk::parse_dec_hadamard(getenv("DSGB10_DEC_HADAMARD"));
+  if (const char* e = getenv("SPARK_TP4_DEC_FP4")) dec_fp4 = atoi(e);
+  if (const char* e = getenv("SPARK_TP4_DEC_GATE")) dec_gate = atoi(e);
+  if (const char* e = getenv("SPARK_TP4_WIDE_FP4")) wide_fp4 = atoi(e);
+  dec_hadamard = dsk::parse_dec_hadamard(getenv("SPARK_TP4_DEC_HADAMARD"));
   int fp8_override_cnt = 0;
-  if (const char* e = getenv("DSGB10_DEC_FP8_LAYERS"))
+  if (const char* e = getenv("SPARK_TP4_DEC_FP8_LAYERS"))
     fp8_override_cnt = dsk::parse_dec_fp8_layers(e, dec_fp8_mask, kLayers);
   if (rank == 0 && (dec_hadamard || fp8_override_cnt > 0 || !dsk::fp4_mse_enabled()))
     std::printf("model: rank 0: W5B fidelity: fp4_mse=%d dec_hadamard=%d (sh=%d wob=%d woa=%d wqb=%d) fp8_override_layers=%d\n",
@@ -354,20 +354,20 @@ Model::Impl::Impl(int r, const Options& op) : rank(r), opt(op) {
                 (dec_hadamard & 4) != 0, (dec_hadamard & 8) != 0, fp8_override_cnt);
   if (rank == 0 && (dec_hadamard & 1) && (wide_fp4 & 8))
     std::printf("model: rank 0: W5K note: sh_had deferred on layers with WIDE_FP4&8 (prefill.cu has unrotated sh4)\n");
-  if (rank == 0 && dec_gate) std::printf("model: rank 0: DSGB10_DEC_GATE=%d (L2..L%d)\n", dec_gate, kLayers - 2);
+  if (rank == 0 && dec_gate) std::printf("model: rank 0: SPARK_TP4_DEC_GATE=%d (L2..L%d)\n", dec_gate, kLayers - 2);
   if (rank == 0 && dec_fp4)
-    std::printf("model: rank 0: DSGB10_DEC_FP4=%d (sh=%d wob=%d woa=%d wqb=%d)\n", dec_fp4, (dec_fp4 & 1) != 0,
+    std::printf("model: rank 0: SPARK_TP4_DEC_FP4=%d (sh=%d wob=%d woa=%d wqb=%d)\n", dec_fp4, (dec_fp4 & 1) != 0,
                 (dec_fp4 & 2) != 0, (dec_fp4 & 4) != 0, (dec_fp4 & 8) != 0);
-  if (const char* e = getenv("DSGB10_FP8X")) fp8x_on = atoi(e) != 0;
-  if (const char* e = getenv("DSGB10_GATE_BF16X")) gate_bf16x_on = atoi(e) != 0;
-  if (const char* e = getenv("DSGB10_FP8X_MAX_MIB")) {
+  if (const char* e = getenv("SPARK_TP4_FP8X")) fp8x_on = atoi(e) != 0;
+  if (const char* e = getenv("SPARK_TP4_GATE_BF16X")) gate_bf16x_on = atoi(e) != 0;
+  if (const char* e = getenv("SPARK_TP4_FP8X_MAX_MIB")) {
     const long long mb = std::atoll(e);
     fp8x_max_bytes = mb > 0 ? ((size_t)mb << 20) : 0;
   }
-  if (const char* e = getenv("DSGB10_AWQ_DUMP"); e && *e && rank == 0) {
+  if (const char* e = getenv("SPARK_TP4_AWQ_DUMP"); e && *e && rank == 0) {
     awq_dump.on = true;
     awq_dump.path = e;
-    if (const char* en = getenv("DSGB10_AWQ_DUMP_N"); en && *en) {
+    if (const char* en = getenv("SPARK_TP4_AWQ_DUMP_N"); en && *en) {
       const long long v = std::atoll(en);
       if (v > 0) awq_dump.target_n = (uint64_t)v;
     }
@@ -378,17 +378,17 @@ Model::Impl::Impl(int r, const Options& op) : rank(r), opt(op) {
     awq_dump.cnt_wqb = dalloc<uint64_t>(kLayers);
     awq_dump.cnt_wob = dalloc<uint64_t>(kLayers);
     awq_dump.cnt_sh13 = dalloc<uint64_t>(kLayers);
-    std::printf("model: rank 0: DSGB10_AWQ_DUMP=%s (target_n=%llu)\n", awq_dump.path.c_str(),
+    std::printf("model: rank 0: SPARK_TP4_AWQ_DUMP=%s (target_n=%llu)\n", awq_dump.path.c_str(),
                 (unsigned long long)awq_dump.target_n);
   }
   if (rank == 0 && wide_rows_maxr() > 0)
-    std::printf("model: rank 0: DSGB10_WIDE_ROWS_MAXR=%d DSGB10_WIDE_ROWS_BITS=%d\n",
-                wide_rows_maxr(), getenv("DSGB10_WIDE_ROWS_BITS") ? atoi(getenv("DSGB10_WIDE_ROWS_BITS")) : 72);
+    std::printf("model: rank 0: SPARK_TP4_WIDE_ROWS_MAXR=%d SPARK_TP4_WIDE_ROWS_BITS=%d\n",
+                wide_rows_maxr(), getenv("SPARK_TP4_WIDE_ROWS_BITS") ? atoi(getenv("SPARK_TP4_WIDE_ROWS_BITS")) : 72);
   if (rank == 0 && wide_fp4)
-    std::printf("model: rank 0: DSGB10_WIDE_FP4=%d (wqb=%d wob=%d gate=%d sh=%d woa4=%d, skip=%d)\n", wide_fp4,
+    std::printf("model: rank 0: SPARK_TP4_WIDE_FP4=%d (wqb=%d wob=%d gate=%d sh=%d woa4=%d, skip=%d)\n", wide_fp4,
                 (wide_fp4 & 1) != 0, (wide_fp4 & 2) != 0, (wide_fp4 & 4) != 0, (wide_fp4 & 8) != 0,
                 (wide_fp4 & 16) != 0, wide_fp4_skip());
-  const bool wide_woa_fp8_init = getenv("DSGB10_WIDE_WOA_FP8") && atoi(getenv("DSGB10_WIDE_WOA_FP8")) != 0;
+  const bool wide_woa_fp8_init = getenv("SPARK_TP4_WIDE_WOA_FP8") && atoi(getenv("SPARK_TP4_WIDE_WOA_FP8")) != 0;
   if ((dec_fp4 & 4) || (wide_fp4 & (2 | 16)) || wide_woa_fp8_init) {
     const size_t o8r = ((wide_fp4 & (2 | 16)) || wide_woa_fp8_init) ? (size_t)R : (size_t)kDecodeRows;
     o8q = dalloc<uint8_t>(o8r * kQ);
@@ -554,7 +554,7 @@ bool Model::Impl::try_fp8x_encode(const uint8_t* W8, int N, int K, const uint8_t
   uint8_t* X = dsk::fp8x_encode(W8, N, K, &coded_bytes, &raw_tiles, st);
   const uint64_t bad = dsk::fp8x_check(X, W8, N, K, st);
   if (bad != 0)
-    die("model: DSGB10_FP8X fp8x_check failed (%llu bad 16B segments on %dx%d)", (unsigned long long)bad, N, K);
+    die("model: SPARK_TP4_FP8X fp8x_check failed (%llu bad 16B segments on %dx%d)", (unsigned long long)bad, N, K);
   if (coded_bytes >= raw_bytes || fp8x_used_bytes + coded_bytes > fp8x_max_bytes) {
     CUDA_CHECK(cudaFree(X));
     return false;
@@ -612,12 +612,12 @@ void Model::Impl::awq_dump_flush() {
 
   std::string err;
   if (!dsk::w5awq_save(awq_dump.path, data, &err)) {
-    std::fprintf(stderr, "model: rank %d: DSGB10_AWQ_DUMP save %s failed: %s\n", rank, awq_dump.path.c_str(),
+    std::fprintf(stderr, "model: rank %d: SPARK_TP4_AWQ_DUMP save %s failed: %s\n", rank, awq_dump.path.c_str(),
                  err.c_str());
   } else {
     const size_t fbytes = sizeof(dsk::W5AwqHeader) +
                           (data.s_wqb.size() + data.s_wob.size() + data.s_sh13.size()) * sizeof(float);
-    std::printf("model: rank %d: DSGB10_AWQ_DUMP wrote %s (%u layers, wqb=%llu wob=%llu sh13=%llu samples, %.2f MiB)\n",
+    std::printf("model: rank %d: SPARK_TP4_AWQ_DUMP wrote %s (%u layers, wqb=%llu wob=%llu sh13=%llu samples, %.2f MiB)\n",
                 rank, awq_dump.path.c_str(), data.n_layers, (unsigned long long)data.samples_wqb,
                 (unsigned long long)data.samples_wob, (unsigned long long)data.samples_sh13, fbytes / 1048576.0);
   }
@@ -681,16 +681,16 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
   float* hc_local = nullptr;
   double code_share = 0;  // the experts' scale codes: the share of 32-scale groups coded, summed over layers
   size_t code_bytes = 0, raw_bytes = 0;
-  // Wave 5 Phase F (DSGB10_AWQ_SCALES): load diagonal activation RMS vectors for Hessian-weighted ue8m0 + RMSNorm-fold
+  // Wave 5 Phase F (SPARK_TP4_AWQ_SCALES): load diagonal activation RMS vectors for Hessian-weighted ue8m0 + RMSNorm-fold
   dsk::W5AwqData awq_data{};
   bool awq_on = false;
   const float awq_p = dsk::awq_alpha_exp();
-  const char* mse_env_w5f = getenv("DSGB10_FP4_MSE");
+  const char* mse_env_w5f = getenv("SPARK_TP4_FP4_MSE");
   const int awq_mse_mode = (mse_env_w5f && mse_env_w5f[0]) ? dsk::fp4_mse_mode() : 2;
-  const bool rep_fp4_w5f = getenv("DSGB10_PF_REPLAY_FP4") && atoi(getenv("DSGB10_PF_REPLAY_FP4")) != 0;
+  const bool rep_fp4_w5f = getenv("SPARK_TP4_PF_REPLAY_FP4") && atoi(getenv("SPARK_TP4_PF_REPLAY_FP4")) != 0;
   float *d_awq_alpha = nullptr, *d_awq_hess = nullptr;
   int awq_folded_layers = 0, awq_hess_mats = 0;
-  if (const char* ap = getenv("DSGB10_AWQ_SCALES"); ap && *ap) {
+  if (const char* ap = getenv("SPARK_TP4_AWQ_SCALES"); ap && *ap) {
     std::string err;
     std::string path_use(ap);
     if (rank > 0) {
@@ -701,15 +701,15 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
       }
     }
     if (!dsk::w5awq_load(path_use, awq_data, &err))
-      die("model: DSGB10_AWQ_SCALES=%s load failed: %s", path_use.c_str(), err.c_str());
+      die("model: SPARK_TP4_AWQ_SCALES=%s load failed: %s", path_use.c_str(), err.c_str());
     if (awq_data.n_layers < (uint32_t)opt.n_layers)
-      die("model: DSGB10_AWQ_SCALES=%s has %u layers, need %d", path_use.c_str(), awq_data.n_layers, opt.n_layers);
+      die("model: SPARK_TP4_AWQ_SCALES=%s has %u layers, need %d", path_use.c_str(), awq_data.n_layers, opt.n_layers);
     if ((awq_data.flags & dsk::kW5AwqHasWqb) && awq_data.k_wqb != (uint32_t)kQLora)
-      die("model: DSGB10_AWQ_SCALES k_wqb=%u != kQLora=%d", awq_data.k_wqb, kQLora);
+      die("model: SPARK_TP4_AWQ_SCALES k_wqb=%u != kQLora=%d", awq_data.k_wqb, kQLora);
     if ((awq_data.flags & dsk::kW5AwqHasWob) && awq_data.k_wob != (uint32_t)kOPart)
-      die("model: DSGB10_AWQ_SCALES k_wob=%u != kOPart=%d", awq_data.k_wob, kOPart);
+      die("model: SPARK_TP4_AWQ_SCALES k_wob=%u != kOPart=%d", awq_data.k_wob, kOPart);
     if ((awq_data.flags & dsk::kW5AwqHasSh13) && awq_data.k_sh13 != (uint32_t)kDim)
-      die("model: DSGB10_AWQ_SCALES k_sh13=%u != kDim=%d", awq_data.k_sh13, kDim);
+      die("model: SPARK_TP4_AWQ_SCALES k_sh13=%u != kDim=%d", awq_data.k_sh13, kDim);
     awq_on = true;
     const int max_k = std::max({kQLora, kOPart, kDim});
     d_awq_alpha = dalloc<float>(max_k);
@@ -752,7 +752,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
       f8("attn.indexer.wq_b", kIdxQ, kQLora, &w.ix_wqb, &w.ix_sqb);
       w.ix_wproj = reinterpret_cast<const bf16*>(need(p + "attn.indexer.weights_proj.weight", DType::BF16, {kIdxHeads, kDim}));
     }
-    const int fp4_skip = getenv("DSGB10_DEC_FP4_SKIP") ? atoi(getenv("DSGB10_DEC_FP4_SKIP")) : 0;
+    const int fp4_skip = getenv("SPARK_TP4_DEC_FP4_SKIP") ? atoi(getenv("SPARK_TP4_DEC_FP4_SKIP")) : 0;
     const bool fp4_layer = (L >= fp4_skip) && (fp4_skip < 2 || L < kLayers - 1);
     const bool wfp4_layer = wide_fp4_layer(L);
     const uint8_t force_fp8 = dec_fp8_mask[L];
@@ -793,7 +793,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
       m.s1 = m.s3 = m.s2 = nullptr;
       code_share += (cs.share[0] + cs.share[1] + cs.share[2]) / 3;  // as many groups each
       code_bytes += cs.code_bytes, raw_bytes += cs.raw_bytes;
-      static const bool moe_w73 = getenv("DSGB10_MOE_W73") && atoi(getenv("DSGB10_MOE_W73")) != 0;
+      static const bool moe_w73 = getenv("SPARK_TP4_MOE_W73") && atoi(getenv("SPARK_TP4_MOE_W73")) != 0;
       if (moe_w73) {
         const size_t wb13 = (size_t)kExperts * kInterPart * kDim / 2;
         const size_t sb13 = (size_t)kExperts * kInterPart * kDim / 32;
@@ -813,7 +813,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
         m.w73 = true;
         m.w73_E = kExperts;
         if (rank == 0 && L == opt.n_layers - 1)
-          fprintf(stderr, "[model] DSGB10_MOE_W73=1: repacked routed w1/w3/w2 in-place to 16U4_ALIGN16B (0 extra VRAM)\n");
+          fprintf(stderr, "[model] SPARK_TP4_MOE_W73=1: repacked routed w1/w3/w2 in-place to 16U4_ALIGN16B (0 extra VRAM)\n");
       }
       f8("ffn.shared_experts.w1", kInterPart, kDim, &m.sh_w1, &m.sh_s1);
       f8("ffn.shared_experts.w3", kInterPart, kDim, &m.sh_w3, &m.sh_s3);
@@ -969,13 +969,13 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
   if (d_awq_alpha) CUDA_CHECK(cudaFree(d_awq_alpha));
   if (d_awq_hess) CUDA_CHECK(cudaFree(d_awq_hess));
   if (rank == 0 && awq_on)
-    std::printf("model: rank 0: DSGB10_AWQ_SCALES active (alpha=%.2f, mse_mode=%d, norm_folded_wqb=%d, hess_mats=%d)\n",
+    std::printf("model: rank 0: SPARK_TP4_AWQ_SCALES active (alpha=%.2f, mse_mode=%d, norm_folded_wqb=%d, hess_mats=%d)\n",
                 awq_p, awq_mse_mode, awq_folded_layers, awq_hess_mats);
   // Wave 5B/5L: Pack hot small recurrent tensors in priority order into one contiguous buffer and pin in GB10's
-  // persisting L2 cache (DSGB10_L2_PIN=1, DSGB10_L2_PIN_MIB default 12 MiB of 24 MiB L2).
+  // persisting L2 cache (SPARK_TP4_L2_PIN=1, SPARK_TP4_L2_PIN_MIB default 12 MiB of 24 MiB L2).
   if (dsk::l2_pin_enabled()) {
     const int pin_mib = [] {
-      const char* e = getenv("DSGB10_L2_PIN_MIB");
+      const char* e = getenv("SPARK_TP4_L2_PIN_MIB");
       if (!e || !*e) return 12;
       const int v = atoi(e);
       return v < 0 ? 0 : v;
@@ -1087,7 +1087,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
           dsk::l2_pin_window(sb, l2_hot_buf, l2_hot_bytes, 1.0f);
           if (rank == 0 && l2_pin_on)
             std::printf(
-                "model: rank 0: DSGB10_L2_PIN=1 DSGB10_L2_PIN_MIB=%d (pinned=%.2f/%.2f MiB: meta=%.2f MiB [%d], "
+                "model: rank 0: SPARK_TP4_L2_PIN=1 SPARK_TP4_L2_PIN_MIB=%d (pinned=%.2f/%.2f MiB: meta=%.2f MiB [%d], "
                 "scales=%.2f MiB [%d], comp_idx=%.2f MiB [%d], gate_8=%.2f MiB [%d], L2 persist_limit=%.2f/%.2f MiB)\n",
                 pin_mib, l2_hot_bytes / 1048576.0, budget / 1048576.0, tier_bytes[0] / 1048576.0, tier_cnt[0],
                 tier_bytes[1] / 1048576.0, tier_cnt[1], tier_bytes[2] / 1048576.0, tier_cnt[2],
@@ -1113,7 +1113,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
     std::printf("moe: the experts' scales as codes, %.1f MiB: %.2f %% of their 32-scale groups coded, the others' %.1f MiB "
                 "beside them\n",
                 code_bytes / 1048576.0, 100 * code_share / (opt.n_layers - opt.first_layer), raw_bytes / 1048576.0);
-  if (const char* ld = getenv("DSGB10_LOOP_ADAPTER")) {
+  if (const char* ld = getenv("SPARK_TP4_LOOP_ADAPTER")) {
     if (*ld && loop::load(loop_st, ld, rank, kRanks)) {
       loop::ensure_scratch(loop_st, 8192 + 16);
       for (int i = 0; i < loop::kCoreLayers; ++i) {
@@ -1126,16 +1126,16 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
       }
     }
   }
-  // Wave 5 Phase F (DSGB10_FP8X=1): bit-exact lossless FP8X compression for eligible still-FP8 decode dense weights.
-  // Priority pass 1: L=0, 1, 39 dense layers and DSGB10_DEC_FP8_LAYERS overrides; pass 2: remaining still-FP8 layers
-  // (e.g. Pure-FP8 DEC_FP4=0 mode, gate_8, ix_wqb, wqa/wkv, and loop shared expert), strictly capped by DSGB10_FP8X_MAX_MIB.
+  // Wave 5 Phase F (SPARK_TP4_FP8X=1): bit-exact lossless FP8X compression for eligible still-FP8 decode dense weights.
+  // Priority pass 1: L=0, 1, 39 dense layers and SPARK_TP4_DEC_FP8_LAYERS overrides; pass 2: remaining still-FP8 layers
+  // (e.g. Pure-FP8 DEC_FP4=0 mode, gate_8, ix_wqb, wqa/wkv, and loop shared expert), strictly capped by SPARK_TP4_FP8X_MAX_MIB.
   if (fp8x_on) {
     size_t fv = 0, tv = 0;
     if (cudaMemGetInfo(&fv, &tv) == cudaSuccess) {
       const size_t safe_fp8x = fv > (1024ull << 20) ? (fv - (1024ull << 20)) : 0;
       if (fp8x_max_bytes > safe_fp8x) {
         if (rank == 0)
-          std::printf("model: rank 0: DSGB10_FP8X_MAX_MIB clamped %.1f -> %.1f MiB (free VRAM %.1f MiB)\n",
+          std::printf("model: rank 0: SPARK_TP4_FP8X_MAX_MIB clamped %.1f -> %.1f MiB (free VRAM %.1f MiB)\n",
                       fp8x_max_bytes / 1048576.0, safe_fp8x / 1048576.0, fv / 1048576.0);
         fp8x_max_bytes = safe_fp8x;
       }
@@ -1157,7 +1157,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
       if (dec_gate == 1 && w.gate_8) try_fp8x_encode(w.gate_8, kExperts, kDim, &w.gate_8x, &w.gate_8x_bytes);
       if (engram_layer(L) && w.e_wkv) try_fp8x_encode(w.e_wkv, kEngramN, kEngramK, &w.e_wkv_x, &w.e_wkv_x_bytes);
     }
-    const bool skip_qa = !(getenv("DSGB10_FP8X_SKIP_QA") && atoi(getenv("DSGB10_FP8X_SKIP_QA")) == 0);
+    const bool skip_qa = !(getenv("SPARK_TP4_FP8X_SKIP_QA") && atoi(getenv("SPARK_TP4_FP8X_SKIP_QA")) == 0);
     for (int L = opt.first_layer; L < opt.n_layers; ++L) {
       LayerW& w = lw[L];
       if (!skip_qa) {
@@ -1175,7 +1175,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
       const double coded_mib = fp8x_coded_total / 1048576.0;
       const double pct =
           fp8x_raw_total > 0 ? 100.0 * (double)(fp8x_raw_total - fp8x_coded_total) / (double)fp8x_raw_total : 0.0;
-      std::printf("model: rank 0: DSGB10_FP8X=1: coded %d matrices (%.1f -> %.1f MiB, %.1f%% saved, 0 bit errors)\n",
+      std::printf("model: rank 0: SPARK_TP4_FP8X=1: coded %d matrices (%.1f -> %.1f MiB, %.1f%% saved, 0 bit errors)\n",
                   fp8x_coded_cnt, raw_mib, coded_mib, pct);
     }
   }
@@ -1189,7 +1189,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
       int raw_t = 0;
       uint8_t* gx = dsk::bf16x_encode(w.gate, kExperts, kDim, &cb, &raw_t, st);
       const uint64_t bad = dsk::bf16x_check(gx, w.gate, kExperts, kDim, st);
-      if (bad != 0) die("model: DSGB10_GATE_BF16X check failed on L=%d (%llu bad)", L, (unsigned long long)bad);
+      if (bad != 0) die("model: SPARK_TP4_GATE_BF16X check failed on L=%d (%llu bad)", L, (unsigned long long)bad);
       const size_t rb = (size_t)kExperts * kDim * 2;
       if (cb < rb) {
         w.gate_bf16x = gx;
@@ -1203,7 +1203,7 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
       }
     }
     if (rank == 0 && g_cnt > 0) {
-      std::printf("model: rank 0: DSGB10_GATE_BF16X=1: coded %d gate matrices (%.1f -> %.1f MiB, %.1f%% saved, 0 bit errors)\n",
+      std::printf("model: rank 0: SPARK_TP4_GATE_BF16X=1: coded %d gate matrices (%.1f -> %.1f MiB, %.1f%% saved, 0 bit errors)\n",
                   g_cnt, g_raw / 1048576.0, g_coded / 1048576.0, 100.0 * (double)(g_raw - g_coded) / (double)g_raw);
     }
   }
@@ -1601,7 +1601,7 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
     }
   } else if (w.wqb_x && (!idx_src(L) || w.ix_wqb_x)) {
     const dsk::Fp8xSeg qxseg[2] = {{w.wqb_x, w.sqb, q, kQ}, {w.ix_wqb_x, w.ix_sqb, iqpre, kIdxQ}};
-    static const bool wqb_unfused = !(getenv("DSGB10_FP8X_FAST_WK") && atoi(getenv("DSGB10_FP8X_FAST_WK")) == 0);
+    static const bool wqb_unfused = !(getenv("SPARK_TP4_FP8X_FAST_WK") && atoi(getenv("SPARK_TP4_FP8X_FAST_WK")) == 0);
     if (wqb_unfused || (R > dsk::kLowRows && unfused16())) {
       dsk::rmsnorm(qa, w.q_norm, R, kQLora, kNormEps, nullptr, oq, os, st, norm_nt(c8k, R));
       dsk::gemv_fp8x_multi_bf16(oq, os, R, qxseg, idx_src(L) ? 2 : 1, kQLora, c8k, st);
@@ -1628,10 +1628,10 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
   const int* tk = L < 2 ? nullptr : topk[idx_slot(index_source(L))];
   const attn::Compressed ckv = L < 2 ? attn::Compressed{nullptr, nullptr, 0} : step_ckv(kv_slot(kv_source(L)));
   const int sp_max = 2 + kmax / 64;
-  static const int wide_sp = getenv("DSGB10_WIDE_ATTN_SPLITS") ? atoi(getenv("DSGB10_WIDE_ATTN_SPLITS")) : 1;
+  static const int wide_sp = getenv("SPARK_TP4_WIDE_ATTN_SPLITS") ? atoi(getenv("SPARK_TP4_WIDE_ATTN_SPLITS")) : 1;
   // 8-warp attn_wide_kernel (splits=1) saturates all 48 SMs from R=17 (272+ CTAs) and eliminates attn_combine
   const int attn_sp = (R > kDecodeRows && wide_sp > 0) ? 1 : sp_max;
-  static const bool wide_woa_fp8 = getenv("DSGB10_WIDE_WOA_FP8") && atoi(getenv("DSGB10_WIDE_WOA_FP8")) != 0;
+  static const bool wide_woa_fp8 = getenv("SPARK_TP4_WIDE_WOA_FP8") && atoi(getenv("SPARK_TP4_WIDE_WOA_FP8")) != 0;
   const bool wfp4_ok = wide_fp4_layer(L);
   const bool use_wide_woa4 = wide && (wide_fp4 & 16) && wfp4_ok && w.woa_4 && w.wob_4;
   const bool use_wide_wob4 = wide && (wide_fp4 & 2) && wfp4_ok && w.wob_4;
@@ -1644,13 +1644,13 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
   // hc_post into mid and the FFN's collapse (by attn_pre) in the same kernel
   const bool attn_bulk = (wide_ar() && R >= ar_bulk_min(1)) || ((size_t)R * kDim * 2 + (size_t)R * ops::kMixStride * 4 > ch.cap);
   static const int attn_pipe = [] {
-    const char* e = getenv("DSGB10_WIDE_ATTN_PIPE");
+    const char* e = getenv("SPARK_TP4_WIDE_ATTN_PIPE");
     int v = e ? atoi(e) : 0;
     return (v == 2 || v == 4) ? v : 0;
   }();
-  static const int attn_pipe_min = getenv("DSGB10_WIDE_ATTN_PIPE_MIN") ? atoi(getenv("DSGB10_WIDE_ATTN_PIPE_MIN")) : 64;
+  static const int attn_pipe_min = getenv("SPARK_TP4_WIDE_ATTN_PIPE_MIN") ? atoi(getenv("SPARK_TP4_WIDE_ATTN_PIPE_MIN")) : 64;
   static const int pipe_blocks = [] {
-    const char* e = getenv("DSGB10_WIDE_PIPE_BLOCKS");
+    const char* e = getenv("SPARK_TP4_WIDE_PIPE_BLOCKS");
     int b = e ? atoi(e) : 12;
     return b < 1 ? 1 : b > 48 ? 48 : b;
   }();
@@ -1865,7 +1865,7 @@ void Model::Impl::l2pf(int win, int L, int R) {
       {{g8 ? (g8_x ? w.gate_8x : w.gate_8) : (g16_x ? w.gate_bf16x : w.gate), g8 ? w.gate_8s : nullptr},
        {g8 ? (g8_x ? w.gate_8x_bytes : (size_t)kExperts * kDim) : (g16_x ? w.gate_bf16x_bytes : (size_t)kExperts * kDim * 2),
         g8 ? (size_t)(kExperts / 32) * (kDim / 32) : 0}},
-      // the shared expert (FP8 or MXFP4 when DSGB10_DEC_FP4 bit 1 is set)
+      // the shared expert (FP8 or MXFP4 when SPARK_TP4_DEC_FP4 bit 1 is set)
       {{sh4 ? w.moe.sh_w1_4 : w.moe.sh_w1, sh4 ? w.moe.sh_s1_4 : w.moe.sh_s1,
         sh4 ? w.moe.sh_w3_4 : w.moe.sh_w3, sh4 ? w.moe.sh_s3_4 : w.moe.sh_s3},
        {sh4 ? (size_t)kInterPart * kDim / 2 : (size_t)kInterPart * kDim,
@@ -1960,7 +1960,7 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
   const int* osess = oea_solo() ? nullptr : in_d->sess;  // exact: no re-routing of one session's rows
   const int lx = R > dsk::kLowRows && !wide ? r16_exact() : 0;
   // the wide step's shared expert beside the gate and the router (side stream sb), whenever the wide
-  // MoE (moe_prefill) runs; not with DSGB10_WIDE_EXACT's decode MoE (bit 8), which computes the shared expert itself
+  // MoE (moe_prefill) runs; not with SPARK_TP4_WIDE_EXACT's decode MoE (bit 8), which computes the shared expert itself
   const bool wsh = wide && !(wx & 8) && wide_sh();
   auto shared_side = [&] {
     fork(sb);
@@ -2031,8 +2031,8 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
   if ((wx & 72) == 72) {  // exact wide: the decode MoE's sums over the whole step's union, every expert read once
     static const std::pair<int, int> oea = [] {  // the wide step's re-routing (lossy), as the plain wide body below
       int k0 = 0, kp = 0, mr = 0;
-      if (const char* e = getenv("DSGB10_WIDE_OEA")) std::sscanf(e, "%d,%d", &k0, &kp);
-      else if (const char* e2 = getenv("DSGB10_OEA")) std::sscanf(e2, "%d,%d,%d", &k0, &kp, &mr);
+      if (const char* e = getenv("SPARK_TP4_WIDE_OEA")) std::sscanf(e, "%d,%d", &k0, &kp);
+      else if (const char* e2 = getenv("SPARK_TP4_OEA")) std::sscanf(e2, "%d,%d,%d", &k0, &kp, &mr);
       return std::make_pair(k0, kp);
     }();
     if (oea.first > 0)
@@ -2067,12 +2067,12 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
       }
     }
   } else if (wide) {
-    // wide64: DSGB10_WIDE_OEA=K0,KP (default: DSGB10_OEA's K0,KP when that is set) re-routes the wide step's rows
-    // toward the batch's core experts (lossy, as DSGB10_OEA in moe_routed)
+    // wide64: SPARK_TP4_WIDE_OEA=K0,KP (default: SPARK_TP4_OEA's K0,KP when that is set) re-routes the wide step's rows
+    // toward the batch's core experts (lossy, as SPARK_TP4_OEA in moe_routed)
     static const std::pair<int, int> oea = [] {
       int k0 = 0, kp = 0, mr = 0;
-      if (const char* e = getenv("DSGB10_WIDE_OEA")) std::sscanf(e, "%d,%d", &k0, &kp);
-      else if (const char* e2 = getenv("DSGB10_OEA")) std::sscanf(e2, "%d,%d,%d", &k0, &kp, &mr);
+      if (const char* e = getenv("SPARK_TP4_WIDE_OEA")) std::sscanf(e, "%d,%d", &k0, &kp);
+      else if (const char* e2 = getenv("SPARK_TP4_OEA")) std::sscanf(e2, "%d,%d,%d", &k0, &kp, &mr);
       return std::make_pair(k0, kp);
     }();
     if (oea.first > 0)
@@ -2081,18 +2081,18 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
     else
       dsk::router_topk(gl, w.gate_bias, R, kExperts, ridx, rwts, kRouteScale, st);
     static const int wide_pipe = [] {
-      const char* e = getenv("DSGB10_WIDE_PIPE");
+      const char* e = getenv("SPARK_TP4_WIDE_PIPE");
       int v = e ? atoi(e) : 2;
       return (v == 2 || v == 4 || v == 5) ? v : 0;
     }();
-    static const int wide_pipe_min = getenv("DSGB10_WIDE_PIPE_MIN") ? atoi(getenv("DSGB10_WIDE_PIPE_MIN")) : 64;
+    static const int wide_pipe_min = getenv("SPARK_TP4_WIDE_PIPE_MIN") ? atoi(getenv("SPARK_TP4_WIDE_PIPE_MIN")) : 64;
     static const int pipe_blocks = [] {
-      const char* e = getenv("DSGB10_WIDE_PIPE_BLOCKS");
+      const char* e = getenv("SPARK_TP4_WIDE_PIPE_BLOCKS");
       int b = e ? atoi(e) : 12;
       return b < 1 ? 1 : b > 48 ? 48 : b;
     }();
     static const int wide_moe_bm_cfg = [] {
-      const char* e = getenv("DSGB10_WIDE_MOE_BM");
+      const char* e = getenv("SPARK_TP4_WIDE_MOE_BM");
       if (!e || !*e) return 64;
       if (std::strcmp(e, "auto") == 0) return -1;
       int v = atoi(e);
@@ -2107,7 +2107,7 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
       mc.tile_rows = wide_moe_bm;
       dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, w.moe, moe_pws, ymoe, st, mc);
       join(sb);
-      static const bool bf16rs = !getenv("DSGB10_WIDE_BF16RS") || atoi(getenv("DSGB10_WIDE_BF16RS")) != 0;
+      static const bool bf16rs = !getenv("SPARK_TP4_WIDE_BF16RS") || atoi(getenv("SPARK_TP4_WIDE_BF16RS")) != 0;
       const int scols = kDim / wide_pipe;
       for (int c = 0; c < wide_pipe; ++c) {
         mc.phases = 8 | 16;
@@ -2178,7 +2178,7 @@ ffn_after_moe:
   g_w5l_attn_normed_layer = -1;
   if (ffn_bulk) {  // fused bulk all-reduce + hc_post_pre (+ next layer attn_norm on wide steps)
     if (wide_ar2()) {
-      static const bool bf16rs = !getenv("DSGB10_WIDE_BF16RS") || atoi(getenv("DSGB10_WIDE_BF16RS")) != 0;
+      static const bool bf16rs = !getenv("SPARK_TP4_WIDE_BF16RS") || atoi(getenv("SPARK_TP4_WIDE_BF16RS")) != 0;
       const bool next_loop_boundary =
           loop_depth >= 2 && loop_st.loaded && (L + 1 == loop_st.core_start || L + 1 == loop_st.core_end);
       const bool can_fuse_next_attn = wide && !dumps && !g_w5l_inj_active && !ll && !(wx & 1) &&
@@ -2287,7 +2287,7 @@ uint64_t Model::Impl::launch_batch(const Batch& b) {
     if (same) ok &= b.slot[r] == b.slot[r - 1] && b.pos[r] == b.pos[r - 1] + 1;
     int run = 1;  // the session's rows so far: at most kMaxSessRows (config.h: attn's race past it)
     while (run <= r && b.sess[r - run] == b.sess[r]) ++run;
-    static const bool tf_sessrows = getenv("DSGB10_TF_SESSROWS") != nullptr;  // exact: batch-tf tests of long runs
+    static const bool tf_sessrows = getenv("SPARK_TP4_TF_SESSROWS") != nullptr;  // exact: batch-tf tests of long runs
     if (run > kMaxSessRows && !tf_sessrows)
       die("model: a batch step with %d rows of one session (at most %d: config.h kMaxSessRows)", run, kMaxSessRows);
     for (int q = 0; q < r; ++q) ok &= b.sess[q] == b.sess[r] || b.slot[q] != b.slot[r];  // a slot each
@@ -2393,7 +2393,7 @@ void Model::Impl::engram_late_rows(int R, const int32_t* tok, const int32_t* pos
 }
 
 void Model::Impl::engram_prefetch_tokens(int slot, int pos0, const int32_t* tok, int n) {
-  static const bool pf_on = !getenv("DSGB10_ENGRAM_PREFETCH") || atoi(getenv("DSGB10_ENGRAM_PREFETCH")) != 0;
+  static const bool pf_on = !getenv("SPARK_TP4_ENGRAM_PREFETCH") || atoi(getenv("SPARK_TP4_ENGRAM_PREFETCH")) != 0;
   if (!pf_on || !store || !emap || slot < 0 || slot >= nslots || !tok || n <= 0 || pos0 < 0) return;
   const std::vector<int32_t>& h = hist_of(unit_of[slot]);
   const int n_cap = std::min(n, 4096);
@@ -2452,9 +2452,9 @@ cudaGraphExec_t Model::Impl::graph(int R, int ctx, bool nohead, bool spec_acc) {
   if (it != graphs.end()) return it->second;
   cudaGraph_t g;
   CUDA_CHECK(cudaStreamBeginCapture(st, cudaStreamCaptureModeThreadLocal));
-  // copy drafts, test only (DSGB10_TF_SOLO=1 with DSGB10_EXACT_SOLO; the tool's teacher-forced runs of ONE session, --batch-tf with
-  // DSGB10_TF_SESSROWS): a wide given step runs what the batch step graph's solo bodies run. Never set in serve.
-  static const bool tf_solo = getenv("DSGB10_TF_SOLO") && atoi(getenv("DSGB10_TF_SOLO")) > 0;
+  // copy drafts, test only (SPARK_TP4_TF_SOLO=1 with SPARK_TP4_EXACT_SOLO; the tool's teacher-forced runs of ONE session, --batch-tf with
+  // SPARK_TP4_TF_SESSROWS): a wide given step runs what the batch step graph's solo bodies run. Never set in serve.
+  static const bool tf_solo = getenv("SPARK_TP4_TF_SOLO") && atoi(getenv("SPARK_TP4_TF_SOLO")) > 0;
   g_xbody = tf_solo && exact_solo() && R > kDecodeRows;
   forward(R, ctx, (nohead ? kFlagNoHead : 0) | (spec_acc ? kFlagSpecAccept : 0), nullptr, 0);
   g_xbody = false;
@@ -2563,7 +2563,7 @@ __global__ void __launch_bounds__(1024) k_cert_lo(const float* C, const bf16* x,
   }
 }
 // Row b: with g[b].v the largest lower bound over the ranks, a vocabulary row whose upper bound reaches it may hold
-// the argmax (or Gumbel-max when DSGB10_CERT=2 and T > 0): its CTA's mask byte is set. Every logit of the row becomes
+// the argmax (or Gumbel-max when SPARK_TP4_CERT=2 and T > 0): its CTA's mask byte is set. Every logit of the row becomes
 // -inf; the masked exact GEMV then writes the surviving CTAs' logits. Bit-identical to the full BF16X head.
 __global__ void __launch_bounds__(1024) k_cert_mask(const float* C, const float* B, const float* xn,
                                                     const comm::ArgMax* g, int R, float* logits, uint8_t* mask,
@@ -2604,7 +2604,7 @@ __global__ void __launch_bounds__(1024) k_cert_mask(const float* C, const float*
     if (d >= vocab0 && d < vocab0 + kVocabPart) mask[(d - vocab0) / kCertRowsCta] = 1;
   }
 }
-// DSGB10_CERT_CHECK: row b's argmax (or Gumbel-max when sampled) in the certified logits against the full head's (l2).
+// SPARK_TP4_CERT_CHECK: row b's argmax (or Gumbel-max when sampled) in the certified logits against the full head's (l2).
 __global__ void __launch_bounds__(1024) k_cert_check(const float* logits, const float* l2, const float* C, const float* B,
                                                      const float* xn, int R, const uint8_t* mask, uint32_t* stats,
                                                      const comm::ArgMax* g, const ops::StepIn* in_d, int vocab0,
@@ -3743,13 +3743,13 @@ void Model::Impl::cert_head_wide(int R) {
 // head is coded): B[v] = 1.001 (||w_v - w8_v|| + K 2^-21 (||w_v|| + ||w8_v||)). Then |exact kernel's logit - FP8 kernel's|
 // <= ||x|| B[v]: Cauchy-Schwarz on the residual, and each kernel's fp32 sums within K 2^-21 sum |w x| of the true dot.
 void Model::Impl::cert_setup(const uint8_t* head_raw, const uint8_t* q, const uint8_t* s) {
-  const char* e = getenv("DSGB10_CERT");
+  const char* e = getenv("SPARK_TP4_CERT");
   const int cm = e ? atoi(e) : 0;
   if (cm == 0) return;
-  cert.relax_ok = getenv("DSGB10_RELAX") != nullptr || getenv("DSGB10_RELAX_P") != nullptr ||
-                  (getenv("DSGB10_RELAX_BATCH") != nullptr && atoi(getenv("DSGB10_RELAX_BATCH")) > 0);
+  cert.relax_ok = getenv("SPARK_TP4_RELAX") != nullptr || getenv("SPARK_TP4_RELAX_P") != nullptr ||
+                  (getenv("SPARK_TP4_RELAX_BATCH") != nullptr && atoi(getenv("SPARK_TP4_RELAX_BATCH")) > 0);
   cert.sampled = (cm >= 2) && !cert.relax_ok;
-  const char* we = getenv("DSGB10_WIDE_CERT");
+  const char* we = getenv("SPARK_TP4_WIDE_CERT");
   cert.wide = we ? (atoi(we) != 0) : (cm >= 2);
   double* acc = dalloc<double>((size_t)3 * kVocabPart);
   CUDA_CHECK(cudaMemsetAsync(acc, 0, (size_t)3 * kVocabPart * 8, st));
@@ -3775,12 +3775,12 @@ void Model::Impl::cert_setup(const uint8_t* head_raw, const uint8_t* q, const ui
     if (try_fp8x_encode(cert.h8, kVocabPart, kDim, &cert.h8x, &h8x_bytes) && rank == 0) {
       const double raw_mib = ((size_t)kVocabPart * kDim) / 1048576.0;
       const double coded_mib = h8x_bytes / 1048576.0;
-      std::printf("model: rank 0: DSGB10_FP8X=1: coded cert.h8 (%.1f -> %.1f MiB, %.1f%% saved, 0 bit errors)\n",
+      std::printf("model: rank 0: SPARK_TP4_FP8X=1: coded cert.h8 (%.1f -> %.1f MiB, %.1f%% saved, 0 bit errors)\n",
                   raw_mib, coded_mib, 100.0 * (raw_mib - coded_mib) / raw_mib);
     }
   }
   const int cap_rows = cert.wide ? kMaxRows : kCertRows;
-  cert.check = getenv("DSGB10_CERT_CHECK") && atoi(getenv("DSGB10_CERT_CHECK")) != 0;
+  cert.check = getenv("SPARK_TP4_CERT_CHECK") && atoi(getenv("SPARK_TP4_CERT_CHECK")) != 0;
   cert.clog = dalloc<float>((size_t)(cert.wide && cert.check ? kMaxRows : kCertRows) * kVocabPart);
   cert.xn = dalloc<float>(cap_rows);
   cert.cand = dalloc<comm::ArgMax>(cap_rows);
@@ -3799,9 +3799,9 @@ void Model::Impl::cert_setup(const uint8_t* head_raw, const uint8_t* q, const ui
     cert.mask2d = dalloc<uint64_t>(kCertWideTiles);
   }
   if (cert.check) cert.logits2 = dalloc<float>((size_t)cap_rows * kVocabPart);
-  cert.force = getenv("DSGB10_CERT_FORCE") ? atoi(getenv("DSGB10_CERT_FORCE")) : 0;
-  cert.bscale = getenv("DSGB10_CERT_BSCALE") ? (float)atof(getenv("DSGB10_CERT_BSCALE")) : 1.f;
-  if (!(cert.bscale >= 1.f)) die("model: DSGB10_CERT_BSCALE below 1");
+  cert.force = getenv("SPARK_TP4_CERT_FORCE") ? atoi(getenv("SPARK_TP4_CERT_FORCE")) : 0;
+  cert.bscale = getenv("SPARK_TP4_CERT_BSCALE") ? (float)atof(getenv("SPARK_TP4_CERT_BSCALE")) : 1.f;
+  if (!(cert.bscale >= 1.f)) die("model: SPARK_TP4_CERT_BSCALE below 1");
   cert.on = true;
   std::fprintf(stderr, "cert: rank %d: certified head on (FP8 coarse read; sampled %d; wide %d; bound mean %.4f max %.4f; check %d force %d bscale %g relax_ok %d)\n",
                rank, (int)cert.sampled, (int)cert.wide, sum / kVocabPart, mx, (int)cert.check, cert.force, cert.bscale, (int)cert.relax_ok);
@@ -3884,14 +3884,14 @@ void Model::Impl::forward_rows(int R, int ctx, uint32_t flags, Sink* sink, int p
     dump(sink, -1, "final_hidden", pos0, R, hfin, kDim * 2);
   }
   if ((flags & kFlagNoHead) && !(flags & kFlagLogits)) return;
-  // wide64: DSGB10_HEADG (default on; 0: off) runs a wide step's head in one read of the weights (the coded-head
+  // wide64: SPARK_TP4_HEADG (default on; 0: off) runs a wide step's head in one read of the weights (the coded-head
   // GEMM, dsk::gemv_bf16_norm_rows: the same bits as the 16-row groups below)
-  static const bool headg = !getenv("DSGB10_HEADG") || atoi(getenv("DSGB10_HEADG")) != 0;
+  static const bool headg = !getenv("SPARK_TP4_HEADG") || atoi(getenv("SPARK_TP4_HEADG")) != 0;
   if (cert_cap) cert_head(R);  // stack4: a certified body of the one-session spec graph
   else if (R > kDecodeRows && R <= kMaxRows && cert.on && cert.wide && head_coded && !dumps && !(flags & kFlagLogits) && !detail::g_xbody)
     cert_head_wide(R);  // Wave 1F: Wide CERT=2 exact 2D-masked LM-head pruning (R=17..640)
   else if (R > kDecodeRows && headg) {
-    static const bool head_gemm = !getenv("DSGB10_HEAD_GEMM") || atoi(getenv("DSGB10_HEAD_GEMM")) != 0;
+    static const bool head_gemm = !getenv("SPARK_TP4_HEAD_GEMM") || atoi(getenv("SPARK_TP4_HEAD_GEMM")) != 0;
     if (head_gemm && head_coded && !dumps && !detail::g_xbody && R >= 32 && R <= kMaxRows) {
       if (R >= 192) {
         dsk::rmsnorm(yraw, norm_w, R, kDim, kNormEps, hfin, nullptr, nullptr, st, 0);
@@ -3902,7 +3902,7 @@ void Model::Impl::forward_rows(int R, int ctx, uint32_t flags, Sink* sink, int p
         dsk::gemm_bf16x_head(yraw, norm_w, kNormEps, R, head, kVocabPart, kDim, logits, hfin, st);
       }
     } else {
-      static const bool headpre = getenv("DSGB10_HEADG") && atoi(getenv("DSGB10_HEADG")) >= 2;
+      static const bool headpre = getenv("SPARK_TP4_HEADG") && atoi(getenv("SPARK_TP4_HEADG")) >= 2;
       // gemv_bf16_norm_rows supports up to 256 rows per call with prenorm (G=2..16), 64 without
       const int hchunk = (headpre && !dumps) ? 256 : 64;
       for (int r0 = 0; r0 < R; r0 += hchunk) {

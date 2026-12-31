@@ -67,8 +67,8 @@ def after(e, T, n, hist):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--socket', default='/tmp/dsgb10-engine.sock')
-    ap.add_argument('--tokens', default='/data/dsgb10/golden/synth270k/tokens.npy')
+    ap.add_argument('--socket', default='/tmp/spark_tp4-engine.sock')
+    ap.add_argument('--tokens', default='/data/spark_tp4/golden/synth270k/tokens.npy')
     ap.add_argument('--n', type=int, default=64000, help="session A's first prompt")
     ap.add_argument('--phase', choices=['before', 'after', 'probe'])
     ap.add_argument('--state', default='')

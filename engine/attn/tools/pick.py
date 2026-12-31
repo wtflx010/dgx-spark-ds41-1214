@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pick.py [--later] [--prefix P] DIR: the engine's DSGB10_MOE_TUNE from moe_sweep.sh's logs in DIR (bk_d3.log,
+"""pick.py [--later] [--prefix P] DIR: the engine's SPARK_TP4_MOE_TUNE from moe_sweep.sh's logs in DIR (bk_d3.log,
 bk_d9.log: bench_kernels moereal's down kernel at rings 3 and 9; bk_ut.log: up's prefetch and the tile order;
 bp_mhcr.log: bench_pattn's mHC boundary table; P before each name, e.g. w2_ for the 2026-10-12 window's), on
 stdout; why, on stderr.

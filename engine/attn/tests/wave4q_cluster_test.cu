@@ -1,7 +1,7 @@
 // Wave 4 Track Q verification & microbenchmark suite for sm_121a Blackwell Thread Block Clusters:
 //   (a) cudaLaunchKernelEx cluster launch + CUDA Graph capture & replay (10 replays, PDL=0/1)
 //   (b) DSMEM split-KV sparse_attn parity (BF16 + FP8 out_q/out_s) + timing (R=1,2,4,8, topk=2048)
-//   (c) native single-CTA 4D TMA (UTMALDG.4D, DSGB10_CLUSTER_GEMM=2) gemm_fp8_cert_coarse parity + timing
+//   (c) native single-CTA 4D TMA (UTMALDG.4D, SPARK_TP4_CLUSTER_GEMM=2) gemm_fp8_cert_coarse parity + timing
 //   (d) 2-CTA DSMEM split-K FP8 GEMV probe vs baseline k_gemv_fp8 (N=256, K=6144)
 // Keeps peak GPU allocation well under 1.5 GiB (~400 MiB max).
 
@@ -299,7 +299,7 @@ static int test_sparse_attn(cudaStream_t st, bool sanitize, const std::string& s
   const int kMaxR = sanitize ? 4 : 8;
   const int kTopk = attn_topk_req > 0 ? attn_topk_req : (sanitize ? 256 : 2048);
   const int kCap = attn_cap_req > 0 ? attn_cap_req : (sanitize ? 1024 : 4096);
-  const char* cl_env = std::getenv("DSGB10_CLUSTER_ATTN");
+  const char* cl_env = std::getenv("SPARK_TP4_CLUSTER_ATTN");
   const int cl_mode = (cl_env && *cl_env) ? std::atoi(cl_env) : 0;
   const int kMaxPos = 256;
   const int kMaxSplits = 16;

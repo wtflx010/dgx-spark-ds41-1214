@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""End-to-end checks of `dsfront serve` against `dsfront mock-engine` (stdlib only).
+"""End-to-end checks of `spark-tp4-front serve` against `spark-tp4-front mock-engine` (stdlib only).
 
-    dsfront mock-engine --socket S &
-    dsfront serve --engine-socket S --api-key-file K &
-    smoke_test.py http://127.0.0.1:18890 K [LOG]     # LOG: dsfront serve's stderr, for its "plan:" lines
+    spark-tp4-front mock-engine --socket S &
+    spark-tp4-front serve --engine-socket S --api-key-file K &
+    smoke_test.py http://127.0.0.1:18890 K [LOG]     # LOG: spark-tp4-front serve's stderr, for its "plan:" lines
 
 Covers the OpenAI surface pi uses: models, auth, streaming and not, reasoning_content, tool calls
 and a tool-result turn (with prefix reuse reported in cached_tokens), usage, stop strings,
@@ -206,7 +206,7 @@ def main():
     check(s == 200 and b["choices"][0]["message"]["content"] == "Mock reply to: still alive?", "server answers after a disconnect")
 
     # where a request starts: two pi-like conversations whose system text differs only in its last
-    # line (the time) share all before it; dsfront's log (the third argument) says so, in counts only
+    # line (the time) share all before it; spark-tp4-front's log (the third argument) says so, in counts only
     sysp = "You are an expert coding assistant. Read files, run commands and edit code.\n" * 40
 
     def pi(when, msg):

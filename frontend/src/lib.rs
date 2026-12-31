@@ -1,4 +1,4 @@
-//! dsgb10 front-end: tokeniser, chat encoding, OpenAI-compatible server and the rank-0 protocol.
+//! spark_tp4 front-end: tokeniser, chat encoding, OpenAI-compatible server and the rank-0 protocol.
 
 pub mod agents;
 pub mod encoding;

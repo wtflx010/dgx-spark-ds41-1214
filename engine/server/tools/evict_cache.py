@@ -14,17 +14,17 @@ import sys
 
 GLOBS = [
     "~/DeepSeek-V4.1-Flash*/*.safetensors", "/data/models/DeepSeek-V4.1-Flash*/*.safetensors",
-    "~/dsgb10/engram/*.bin", "/data/models/dsgb10-engram/*.bin",
-    "~/dsgb10/engram/*.bin", "~/dsgb10/engram-src/*.bin",
-    "/data/dsgb10/engram/*.bin", "~/dsgb10/weights/*.dsw", "/data/dsgb10/weights/*.dsw",
-    "~/dsgb10/ckpt-ablit/*", "~/dsgb10/spill/*",
+    "~/spark_tp4/engram/*.bin", "/data/models/spark_tp4-engram/*.bin",
+    "~/spark_tp4/engram/*.bin", "~/spark_tp4/engram-src/*.bin",
+    "/data/spark_tp4/engram/*.bin", "~/spark_tp4/weights/*.dsw", "/data/spark_tp4/weights/*.dsw",
+    "~/spark_tp4/ckpt-ablit/*", "~/spark_tp4/spill/*",
     "~/ds1214/weights/*.dsw", "~/ds1214/engram/*.bin", "~/ds1214/engram-src/*",
     "~/ds1214/hf-official/*", "~/ds1214/spill/*", "~/ds1214/vision-ckpt/*",
     "~/.cache/huggingface/hub/blobs/*", "~/.cache/huggingface/hub/blobs/*/*",
 ] + sys.argv[1:]
 
 DIRS = [
-    "~/dsgb10",
+    "~/spark_tp4",
     "~/ds1214",
     "~/.cache/huggingface",
 ]

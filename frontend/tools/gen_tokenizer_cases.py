@@ -4,7 +4,7 @@
 Runs inside the canary-roce image (tokenizers 0.22, transformers 5.12), e.g.
 
     docker run --rm -v /data/models/DeepSeek-V4.1-Flash-1214:/models:ro \\
-        -v $PWD/frontend:/work:ro -v ~/dsgb10-data/frontend:/out \\
+        -v $PWD/frontend:/work:ro -v ~/spark_tp4-data/frontend:/out \\
         -v $PWD/ref/techreport.txt:/techreport.txt:ro \\
         --entrypoint /opt/sglang/bin/python3 dsv41-4x-spark:canary-roce /work/tools/gen_tokenizer_cases.py
 

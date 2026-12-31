@@ -19,7 +19,7 @@
 //        contiguous M=256 AND vs independent FP64 pure-FP8 host reference).
 //   3. Session-Store Spill Checksum + POSIX_FADV_DONTNEED Page-Cache Zero-Bloat Property Test:
 //      - Calibrates Linux mincore() residency oracle on a raw buffered file (proves > 0 cached pages).
-//      - Tests real model::detail::SpillFile in BOTH O_DIRECT and buffered-fallback (DSGB10_SPILL_BUFFERED=1)
+//      - Tests real model::detail::SpillFile in BOTH O_DIRECT and buffered-fallback (SPARK_TP4_SPILL_BUFFERED=1)
 //        modes: GPU block checksum round-trip parity, 1-bit corruption detection, and exact 0 resident
 //        page-cache pages via mincore() after write, sync, and read!
 //      - Tests keepfile::write_atomic / read_private round-trip + 0 resident page-cache pages via mincore().
@@ -1220,7 +1220,7 @@ static void test_w3_spill_checksum_and_fadvise_zero_bloat(double stress_gib) {
     // Varied realistic session block sizes (64 KiB .. 6 MiB, multiples of 64 KiB grain)
     const size_t blk_sizes[] = {64ull << 10, 256ull << 10, 1024ull << 10, 3584ull << 10, 6144ull << 10};
     for (int buffered_mode : {0, 1}) {
-      setenv("DSGB10_SPILL_BUFFERED", buffered_mode ? "1" : "0", 1);
+      setenv("SPARK_TP4_SPILL_BUFFERED", buffered_mode ? "1" : "0", 1);
       const std::string base = dir + (buffered_mode ? "/rank0_buf" : "/rank0_direct");
       const size_t file_sz = 32ull << 20;  // 32 MiB spill file
       {
@@ -1285,7 +1285,7 @@ static void test_w3_spill_checksum_and_fadvise_zero_bloat(double stress_gib) {
                msg);
       }
     }
-    unsetenv("DSGB10_SPILL_BUFFERED");
+    unsetenv("SPARK_TP4_SPILL_BUFFERED");
 
     // 3D. Optional multi-GiB (e.g. 8 GiB) SpillFile Zero-Bloat Stress Test!
     if (stress_gib > 0.0) {
@@ -1295,7 +1295,7 @@ static void test_w3_spill_checksum_and_fadvise_zero_bloat(double stress_gib) {
       const size_t n_blocks = total_bytes / kBlkBytes;
 
       for (int buffered_mode : {0, 1}) {
-        setenv("DSGB10_SPILL_BUFFERED", buffered_mode ? "1" : "0", 1);
+        setenv("SPARK_TP4_SPILL_BUFFERED", buffered_mode ? "1" : "0", 1);
         const std::string base = dir + (buffered_mode ? "/stress8g_buf" : "/stress8g_direct");
         const size_t avail_before_kb = read_meminfo_kb("MemAvailable");
         const size_t cached_before_kb = read_meminfo_kb("Cached");
@@ -1347,7 +1347,7 @@ static void test_w3_spill_checksum_and_fadvise_zero_bloat(double stress_gib) {
                       (double)res_after_read * 4096.0 / 1048576.0, cached_delta_mib, avail_delta_mib);
         expect(read_bad == 0 && res_after_write == 0 && res_after_read == 0, msg);
       }
-      unsetenv("DSGB10_SPILL_BUFFERED");
+      unsetenv("SPARK_TP4_SPILL_BUFFERED");
     }
 
     CUDA_CHECK(cudaFree(d_src));
@@ -1575,10 +1575,10 @@ static void test_w3_pdl_graph_stress() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  setenv("DSGB10_THINK_EXACT", "7", 1);
-  setenv("DSGB10_DSML_EXACT", "1", 1);
-  setenv("DSGB10_THINK_EXACT_WIDE_MAXR", "0", 1);
-  setenv("DSGB10_OEA", "2,24,9", 1);
+  setenv("SPARK_TP4_THINK_EXACT", "7", 1);
+  setenv("SPARK_TP4_DSML_EXACT", "1", 1);
+  setenv("SPARK_TP4_THINK_EXACT_WIDE_MAXR", "0", 1);
+  setenv("SPARK_TP4_OEA", "2,24,9", 1);
   double stress_gib = 0.0;
   bool only_spill_stress = false;
   for (int i = 1; i < argc; ++i) {

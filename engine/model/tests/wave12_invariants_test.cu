@@ -2,7 +2,7 @@
 // Turns every Wave 12 bug fix and mathematical invariant into an executable, self-contained proof:
 //   1. Float32 unit_f32() & gumbel_noise() finiteness across 2^20 hashes + adversarial boundary values
 //      (prevents the Wave 12 float32 +INF Gumbel-max bug and verifies CPU == GPU == dspark::nz_gumbel parity).
-//   2. DSGB10_CERT=2 Cauchy-Schwarz pruning soundness across 10,000 adversarial trials (T in [0, 5.0],
+//   2. SPARK_TP4_CERT=2 Cauchy-Schwarz pruning soundness across 10,000 adversarial trials (T in [0, 5.0],
 //      exact worst-case residuals, near-ties, and all--INFINITY empty-rank NaN-freedom).
 //   3. spec_batch.h bucket bounds, gemm_bf16x_head G <= 40 coverage (R <= 640), and WideNd schedule invariants.
 #include <cuda_runtime.h>
@@ -149,7 +149,7 @@ void test_gumbel_finiteness_and_parity() {
 }
 
 void test_cert2_cauchy_schwarz_soundness() {
-  // Formal adversarial stress test of DSGB10_CERT=2 lower/upper bound pruning across 4 ranks x 64 vocab rows/rank
+  // Formal adversarial stress test of SPARK_TP4_CERT=2 lower/upper bound pruning across 4 ranks x 64 vocab rows/rank
   constexpr int kR = 4, kV = 64, kCta = 16;
   const float temps[] = {0.0f, 1e-4f, 0.05f, 0.2f, 0.7f, 1.0f, 1.5f, 5.0f};
   uint64_t rng = 0x123456789ABCDEF0ull;
@@ -233,10 +233,10 @@ void test_cert2_cauchy_schwarz_soundness() {
           if (vc > best_c || (vc == best_c && id < id_c)) best_c = vc, id_c = id;
         }
       }
-      check(id_e == id_c, "DSGB10_CERT=2 certified winner == full exact winner (0 mismatches)");
+      check(id_e == id_c, "SPARK_TP4_CERT=2 certified winner == full exact winner (0 mismatches)");
     }
   }
-  std::printf("PASS [2/3]: DSGB10_CERT=2 Cauchy-Schwarz soundness (%d adversarial trials, 0 mismatches, %d empty-rank NaN-free cases, %.1f%% CTAs pruned)\n",
+  std::printf("PASS [2/3]: SPARK_TP4_CERT=2 Cauchy-Schwarz soundness (%d adversarial trials, 0 mismatches, %d empty-rank NaN-free cases, %.1f%% CTAs pruned)\n",
               total_trials, empty_rank_cases, 100.0 * (1.0 - (double)kept_ctas / total_ctas));
 }
 

@@ -5,7 +5,7 @@
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 pub const VERSION: u32 = 1;
-pub const DEFAULT_SOCKET: &str = "/tmp/dsgb10-engine.sock";
+pub const DEFAULT_SOCKET: &str = "/tmp/spark_tp4-engine.sock";
 /// Up to 100 image spans, plus room for a 1M-token prompt and framing.
 pub const MAX_FRAME: usize = crate::vision::MAX_IMAGES * crate::vision::MAX_IMAGE_ROWS * crate::vision::IMAGE_DIM * 2 + (8 << 20);
 

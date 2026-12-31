@@ -14,7 +14,7 @@ namespace model::ops {
 using bf16 = __nv_bfloat16;
 
 #ifdef __CUDACC__
-// Single source of truth for deterministic Gumbel(0,1) noise shared by k_sample and certified head (DSGB10_CERT=2).
+// Single source of truth for deterministic Gumbel(0,1) noise shared by k_sample and certified head (SPARK_TP4_CERT=2).
 __host__ __device__ __forceinline__ uint64_t mix64(uint64_t x) {
   x ^= x >> 31;
   x *= 0xBF58476D1CE4E5B9ull;
@@ -53,10 +53,10 @@ constexpr int kLowRows = 8;
 constexpr int row_budget(int R) { return R <= kLowRows ? kLowRows : R <= kDecodeRows ? kDecodeRows : kMaxRows; }
 constexpr int kSessTok = 1 + kDrafts;  // a session's rows in a spec step, at most: its bonus token and its drafts
 static_assert(kSessTok <= kMaxSessRows, "a session's spec rows fit its rows of a step");
-// couple (DSGB10_GSAMPLE, model.h gsample_top_k): a sampled session on the Gumbel path carries this bit in StepSamp::top_k
+// couple (SPARK_TP4_GSAMPLE, model.h gsample_top_k): a sampled session on the Gumbel path carries this bit in StepSamp::top_k
 // (its real top-k in the bits below). Its truncated (top-p / top-k) rows then take the Gumbel-max winner among the SAME kept
 // tokens today's sampler keeps (noise hashed from seed, position and token id, as the untruncated sampler's), and its
-// drafts may be coupled (DSGB10_GCOUPLE, dspark.h). Never set unless DSGB10_GSAMPLE is: every path is then today's.
+// drafts may be coupled (SPARK_TP4_GCOUPLE, dspark.h). Never set unless SPARK_TP4_GSAMPLE is: every path is then today's.
 constexpr int32_t kSampGumbel = 1 << 30;
 constexpr int32_t kSampExact = 1 << 29;  // Wave 11: disable RELAX_P (e.g. structured JSON response_format)
 // Wave 5 Track N: real-time per-session vocab bitset mask pool slot packed into StepSamp::n_top upper bits
@@ -81,7 +81,7 @@ inline __host__ __device__ int32_t pack_samp_ntop_mask(int32_t n_top, int32_t ma
   const int32_t enc = (mask_slot >= 0 && mask_slot < kMaxMaskSlots) ? ((mask_slot + 1) << kSampMaskSlotShift) : 0;
   return nt | enc;
 }
-// Copy drafts (DSGB10_COPY, docs/copy.md): the host's predicted tokens for entries of a batch verify step, by
+// Copy drafts (SPARK_TP4_COPY, docs/copy.md): the host's predicted tokens for entries of a batch verify step, by
 // position. Window w says "entry ent's token at position pos0 + j is copy_tok[off + j]", j < n; [0] is a token the
 // host knows. The device uses a window when the entry's first row (its real token, at a position inside the window)
 // equals the window's token there; the entry's drafts are then the (at most max) tokens after it instead of the draft
@@ -136,16 +136,16 @@ struct StepIn {
   // keeps the drafts with the highest survival across the entries (lossless: only which drafts are verified)
   int32_t rbudget;
   // wide64: with rbudget > kDecodeRows, rows past kDecodeRows keep only drafts whose survival is at least this
-  // (DSGB10_WIDE_SMIN; a row past 16 costs ~2.4 ms against ~3.7 ms a row at 16, so a draft must pay for it)
+  // (SPARK_TP4_WIDE_SMIN; a row past 16 costs ~2.4 ms against ~3.7 ms a row at 16, so a draft must pay for it)
   float wsmin;
   // wide64: the gate's step-cost model (ms) by the rows R a step runs: R <= kDecodeRows: wcost[0] + wcost[1] R; a
   // wide bucket of Rb rows: concave piecewise linear + S*nd drafter offset:
   //   Rb <= wcost_ex[0]: wcost[2] + wcost[3] * Rb + wcost_ex[2]
   //   Rb >  wcost_ex[0]: (wcost[2] + wcost[3] * Bk) + wcost_ex[1] * (Rb - Bk) + wcost_ex[2]
-  // DSGB10_WIDE_COST=c0,c1,c2,c3[,Bk,c4[,cs]] (4-arg form keeps Bk=0, c4=c3, cs=0 for backwards compatibility).
+  // SPARK_TP4_WIDE_COST=c0,c1,c2,c3[,Bk,c4[,cs]] (4-arg form keeps Bk=0, c4=c3, cs=0 for backwards compatibility).
   float wcost[4];
   float wcost_ex[3];        // [0]=Bk (knee rows, 0=single slope), [1]=c4 (post-knee ms/row), [2]=drafter_ms (cs*S*nd)
-  int32_t wide_use_thresh;  // 1: honor DSGB10_WIDE_THRESH in wide steps even when --spec-gate ratio is set
+  int32_t wide_use_thresh;  // 1: honor SPARK_TP4_WIDE_THRESH in wide steps even when --spec-gate ratio is set
   // copy drafts (above): read only when sbatch = 1 and copy_on = 1. copy_cap: the step's rows in all, at most, once a
   // window is used (the entries' own rows always fit; a step already in a wide bucket may fill that bucket)
   int32_t copy_on, copy_cap;

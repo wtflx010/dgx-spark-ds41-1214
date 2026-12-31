@@ -2,7 +2,7 @@
 """Statistics of bench_record.py sessions, for one server or two side by side.
 
   python3 bench_record_report.py --side kit k1.jsonl k2.jsonl k3.jsonl --side ours o1.jsonl o2.jsonl o3.jsonl \
-      [--dsfront ~/dsgb10/prodbin/dsfront --tokenizer /data/models/DeepSeek-V4.1-Flash/tokenizer.json]
+      [--spark-tp4-front ~/spark_tp4/prodbin/spark-tp4-front --tokenizer /data/models/DeepSeek-V4.1-Flash/tokenizer.json]
 
 Each file is one session of `bench.py --modes decode,prefill,agentic` at its defaults. Per side:
   decode   tok/s as bench.py computes it, (completion_tokens - 1) / (t_end - t_first): each session's mean of
@@ -11,10 +11,10 @@ Each file is one session of `bench.py --modes decode,prefill,agentic` at its def
   TTFT     the decode requests' time to the first content: median and range, in ms
   prefill  prompt_tokens / total per length: mean and range over sessions
   agentic  turn 0's TTFT; turns 1-5's TTFT (median and range) and the new tokens each turn (prompt - cached)
-  tokens   with --dsfront: every text re-tokenised (`dsfront tokenize`) against usage.completion_tokens (a
+  tokens   with --spark-tp4-front: every text re-tokenised (`spark-tp4-front tokenize`) against usage.completion_tokens (a
            stop's end-of-sentence id counts in completion_tokens on both servers, so that one is added back)
   texts    whether each prompt type's text is the same in every session, and, with two sides, where the two
-           servers' greedy texts first differ (in characters, and in tokens with --dsfront)
+           servers' greedy texts first differ (in characters, and in tokens with --spark-tp4-front)
 With two sides, the decode ratio (second / first) with its range from the extreme requests.
 """
 import argparse
@@ -194,10 +194,10 @@ def side_report(name, sessions, tok):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--side", nargs="+", action="append", required=True, metavar=("NAME", "FILE"))
-    ap.add_argument("--dsfront", default="")
+    ap.add_argument("--spark-tp4-front", default="")
     ap.add_argument("--tokenizer", default="")
     a = ap.parse_args()
-    tok = Tok(os.path.expanduser(a.dsfront), a.tokenizer) if a.dsfront and a.tokenizer else None
+    tok = Tok(os.path.expanduser(a.spark-tp4-front), a.tokenizer) if a.spark-tp4-front and a.tokenizer else None
     sides = [(s[0], [load(p) for p in s[1:]]) for s in a.side]
     sums = [(n, side_report(n, ss, tok)) for n, ss in sides]
     if len(sides) == 2:

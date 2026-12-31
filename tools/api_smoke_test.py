@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Live API smoke test for dgx-spark-ds41-1214 (dsfront).
+"""Live API smoke test for dgx-spark-ds41-1214 (spark-tp4-front).
 
 Usage:
-  DSGB10_API_KEY="$(cat ~/dsgb10/api-key)" python3 tools/api_smoke_test.py http://127.0.0.1:8888
-  python3 tools/api_smoke_test.py http://127.0.0.1:8888 --key-file ~/dsgb10/api-key
+  SPARK_TP4_API_KEY="$(cat ~/spark_tp4/api-key)" python3 tools/api_smoke_test.py http://127.0.0.1:8888
+  python3 tools/api_smoke_test.py http://127.0.0.1:8888 --key-file ~/spark_tp4/api-key
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ while i < len(args):
         BASE = args[i].rstrip("/")
         i += 1
 
-API_KEY = os.environ.get("DSGB10_API_KEY") or os.environ.get("SPARKING_API_KEY") or ""
+API_KEY = os.environ.get("SPARK_TP4_API_KEY") or os.environ.get("SPARKING_API_KEY") or ""
 if not API_KEY and KEY_FILE:
     API_KEY = Path(KEY_FILE).expanduser().read_text().strip()
 
@@ -102,7 +102,7 @@ def main():
 
     # 6. Prometheus metrics
     code, _, raw = req("GET", "/metrics", auth=False)
-    check("GET /metrics", code == 200 and b"dsgb10:requests_running" in raw, f"status={code}")
+    check("GET /metrics", code == 200 and b"spark_tp4:requests_running" in raw, f"status={code}")
 
     print("ALL SMOKE CHECKS PASSED" if failures == 0 else f"{failures} CHECK(S) FAILED")
     return 1 if failures else 0

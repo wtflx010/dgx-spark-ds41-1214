@@ -1,4 +1,4 @@
-//! Full Agent & Gateway Protocol Suite for sparking (`dsfront`).
+//! Full Agent & Gateway Protocol Suite for spark-tp4 (`spark-tp4-front`).
 //!
 //! Provides native single-port multi-protocol Coding Agent compatibility alongside OpenAI Chat Completions:
 //! - Anthropic Messages API (`/v1/messages`, `/messages`, `/v1/messages/count_tokens`, `/messages/count_tokens`)
@@ -2184,7 +2184,7 @@ async fn api_health_json(State(app): State<Arc<App>>) -> Response {
     let status = if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
     let body = json!({
         "status": if ok { "ok" } else { "unavailable" },
-        "engine": "sparking",
+        "engine": "spark-tp4",
         "model": app.cfg.model_name,
         "api_key": app.current_api_key().is_some(),
     });
@@ -2268,7 +2268,7 @@ async fn get_server_info(State(app): State<Arc<App>>, headers: HeaderMap) -> Res
     let max_ctx = app.engine.info().map(|i| i.max_context).unwrap_or(1_048_576);
     let (running, waiting) = app.gate.load();
     let body = json!({
-        "engine": "sparking",
+        "engine": "spark-tp4",
         "version": "v1.0.0-cpp",
         "served_model_name": app.cfg.model_name,
         "max_slots": 16,
@@ -2400,9 +2400,9 @@ mod tests {
 
     #[test]
     fn constant_time_eq_works() {
-        assert!(ct_eq(b"sk-sparking-12345", b"sk-sparking-12345"));
-        assert!(!ct_eq(b"sk-sparking-12345", b"sk-sparking-12346"));
-        assert!(!ct_eq(b"sk-sparking", b"sk-sparking-12345"));
+        assert!(ct_eq(b"sk-spark-tp4-12345", b"sk-spark-tp4-12345"));
+        assert!(!ct_eq(b"sk-spark-tp4-12345", b"sk-spark-tp4-12346"));
+        assert!(!ct_eq(b"sk-spark-tp4", b"sk-spark-tp4-12345"));
         assert!(ct_eq(b"", b""));
     }
 

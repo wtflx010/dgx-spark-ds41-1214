@@ -7,7 +7,7 @@
 //                              message, and opened as any rank with no rank given (no check)
 //   dsw_rank_test --file F R   a real rank file: opened as rank R of 4, refused as the three others
 //   dsw_rank_test --make F R   writes a synthetic file that says rank R of 4 (for the engine's own refusal
-//                              on the ring: dsgb10_rank --weights F)
+//                              on the ring: spark-tp4-rank --weights F)
 // Exit 0 when every check passes.
 #include <sys/wait.h>
 #include <unistd.h>

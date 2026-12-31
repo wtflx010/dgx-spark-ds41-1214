@@ -10,7 +10,7 @@
 // file for the next start (state.cu, "kept sessions"): its sessions' blocks stay where they are, and the
 // next run opens it as it is.
 //
-// Wave 5 Track C: Opt-in Peer-RAM Ring KV Tier (DSGB10_SPILL_PEER_RAM=1, DSGB10_SPILL_PEER_MIB) sits as
+// Wave 5 Track C: Opt-in Peer-RAM Ring KV Tier (SPARK_TP4_SPILL_PEER_RAM=1, SPARK_TP4_SPILL_PEER_MIB) sits as
 // a hot L2 pinned/RDMA-capable RAM ring tier in front of NVMe with IEEE CRC32 integrity verification and
 // instant fallback to NVMe when full or on checksum mismatch.
 #pragma once
@@ -86,7 +86,7 @@ class SpillFile {
   // this returns; its buffer is read again only after the copy).
   void read(void* dst, size_t bytes, size_t off, cudaStream_t st);
 
-  // Wave 5 Track C: Peer-RAM L2 tier control & telemetry (opt-in via DSGB10_SPILL_PEER_RAM=1 or explicit call).
+  // Wave 5 Track C: Peer-RAM L2 tier control & telemetry (opt-in via SPARK_TP4_SPILL_PEER_RAM=1 or explicit call).
   void configure_peer_ram(size_t bytes, bool write_through = false, PeerRdmaTransport* transport = nullptr);
   PeerRamStats peer_stats() const;
   // Test hook: flip a byte in Peer-RAM for `off` (returns true if `off` was cached) to verify CRC32 disk fallback.

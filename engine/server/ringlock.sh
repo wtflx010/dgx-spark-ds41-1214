@@ -117,11 +117,11 @@ ring_want_drop() {
 # holds ring.reclaim): TERM to the job's process group, its ranks stopped on every box, KILL after
 # PREEMPT_GRACE s (10), and the job exits 76, to be run again later. PREEMPT=0: it runs to its end.
 ring_reap() {  # shell text: wait up to $1 s for the ranks to exit by themselves, then pkill, 10 s more, then kill -9
-  echo "for i in \$(seq $((2 * $1))); do pgrep -x dsgb10_rank > /dev/null || exit 0; sleep 0.5; done; pkill -x dsgb10_rank; for i in \$(seq 20); do pgrep -x dsgb10_rank > /dev/null || exit 0; sleep 0.5; done; pkill -9 -x dsgb10_rank"
+  echo "for i in \$(seq $((2 * $1))); do pgrep -x spark-tp4-rank > /dev/null || exit 0; sleep 0.5; done; pkill -x spark-tp4-rank; for i in \$(seq 20); do pgrep -x spark-tp4-rank > /dev/null || exit 0; sleep 0.5; done; pkill -9 -x spark-tp4-rank"
 }
 ring_stop_ranks() {  # the order of run4.sh stop: rank 0 first, then whatever is left on every box
   local w
-  pkill -x dsgb10_rank
+  pkill -x spark-tp4-rank
   bash -c "$(ring_reap 10)" &
   for w in "${RING_BOXES[@]}"; do
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$w" "$(ring_reap 5)" &
@@ -178,7 +178,7 @@ ring_run() {  # command...: runs it holding the ring; its status, or 76 if the s
   do :; done
   trap - INT TERM HUP
   # This shell and the watcher hold the lock (fd 9) until the watcher returns, and the watcher returns
-  # only once its rank stop is over: so a preempted job's reaps (pkill -x dsgb10_rank on every box) are
+  # only once its rank stop is over: so a preempted job's reaps (pkill -x spark-tp4-rank on every box) are
   # done before the service can retake the ring, and never reach the engine it starts next. Keep it so.
   wait "$watch" || rc=$?
   return "$rc"

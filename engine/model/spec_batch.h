@@ -29,7 +29,7 @@ __host__ __device__ inline int spec_body_rows(int R) {  // the rows that body ru
 // and its entry index in sess[]; the entries past R repeat the last row's (tokens 0); row0[k] entry k's
 // first row (an entry off: where it would have started). Returns R, which the host keeps within
 // kMaxRows (the entries' caps) and above 0 (it launches with an entry on).
-// copy drafts (DSGB10_EXACT_SOLO, model.cu): xb != 0: a one-entry step may hold 1 + n rows only when it is at most kLowRows
+// copy drafts (SPARK_TP4_EXACT_SOLO, model.cu): xb != 0: a one-entry step may hold 1 + n rows only when it is at most kLowRows
 // rows (the bodies of before, bit-equal at 1..8 rows) or its wide bucket is one of xb's (bit i: wide_bucket_rows(i),
 // an exact body): n drafts become the most drafts below them that do.
 __host__ __device__ inline int copy_fit(int n, int xb) {

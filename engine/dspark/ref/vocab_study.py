@@ -25,7 +25,7 @@ import pld_study as P  # noqa: E402
 V = 129280
 NDEP = 5
 SIZES = [8192, 16384, 24576, 32768, 49152, 65536]
-GATE, PLD, TREE = "/data/dsgb10/bench/gate", "/data/dsgb10/kernels/pld", "/data/dsgb10/kernels/tree"
+GATE, PLD, TREE = "/data/spark_tp4/bench/gate", "/data/spark_tp4/kernels/pld", "/data/spark_tp4/kernels/tree"
 # the draft pass (engine.md, "The draft pass", FP8 head, 6 rows): the head GEMV over a rank's 32320 rows reads
 # 165 MB in 0.66 ms; the Markov chain 0.21 ms: markov[0] ~90 us (16.5 MB from DRAM), four more ~19 us from L2,
 # five argmaxes 4-10 us

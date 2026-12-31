@@ -1,4 +1,4 @@
-"""sparking vision encoder: DeepSeek-V4.1 ViT + aligner as a lightweight sidecar process.
+"""spark-tp4 vision encoder: DeepSeek-V4.1 ViT + aligner as a lightweight sidecar process.
 
 It turns images into the LLM's embedding rows for an image span, using the checkpoint's own
 reference code (inference/vision.py, inference/image_processor.py, mounted read-only), so the
@@ -46,7 +46,7 @@ p.add_argument("--port", type=int, default=18950)
 p.add_argument("--max-images", type=int, default=100)
 p.add_argument("--cache-mib", type=int, default=1024, help="LRU embedding cache size in MiB (0 disables)")
 # The rows (image tokens) of all the images of one request together. Memory follows rows, not the number
-# of images: each row is 10 KiB here, again in the front-end and again in the engine. dsfront sends its
+# of images: each row is 10 KiB here, again in the front-end and again in the engine. spark-tp4-front sends its
 # own cap (--max-image-rows, the same default) with each request; the lower of the two applies.
 p.add_argument("--max-rows", type=int, default=40000)
 p.add_argument("--max-bytes", type=int, default=32 << 20)  # per fetched image
@@ -186,7 +186,7 @@ def _fetch_http_pinned(url, limit, kind="image"):
             host_hdr = raw_host if u.port is None else f"{raw_host}:{u.port}"
             conn.putrequest("GET", path, skip_host=True)
             conn.putheader("Host", host_hdr)
-            conn.putheader("User-Agent", "sparking-vision/1.0")
+            conn.putheader("User-Agent", "spark-tp4-vision/1.0")
             conn.putheader("Connection", "close")
             conn.endheaders()
             resp = conn.getresponse()

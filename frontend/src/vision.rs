@@ -123,9 +123,9 @@ impl Encoded {
     }
 }
 
-/// Kill switch for sparse prefix-skipped vision submits (`DSGB10_SPARSE_IMAGES=0` disables).
+/// Kill switch for sparse prefix-skipped vision submits (`SPARK_TP4_SPARSE_IMAGES=0` disables).
 pub fn sparse_images_enabled() -> bool {
-    std::env::var("DSGB10_SPARSE_IMAGES").ok().as_deref() != Some("0")
+    std::env::var("SPARK_TP4_SPARSE_IMAGES").ok().as_deref() != Some("0")
 }
 
 /// Detect whether the vision encoder ran with `--adaptive-tokens`.

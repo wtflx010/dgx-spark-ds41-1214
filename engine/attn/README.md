@@ -58,7 +58,7 @@ bash engine/attn/tests/gen.sh gen_attn.py l20 --layers 20,21,24,25 --T 600 --dec
 bash engine/attn/tests/gen.sh gen_attn.py long32k --layers 2,3,20,21,24,25 --T 32000 --decode 3 --state-prefill --own-index-k
 bash engine/attn/tests/gen.sh gen_dspark.py dspark --stages 0,2 --T 200 --decode 3 --check
 bash engine/attn/tests/gen.sh gen_mhc.py mhc --layers 2,30 --T 64
-./engine/build-attn/attn/attn_tests ~/dsgb10-data/attntests/<case>
+./engine/build-attn/attn/attn_tests ~/spark_tp4-data/attntests/<case>
 ./engine/build-attn/attn/slot_tests                                          # several sessions per step
 ./engine/build-attn/attn/bench_index --iqm [--sessions 1,2,4,8] 16384 131072  # the decode indexer
 ./engine/build-attn/attn/bench_attn [--detail] 1024 16384 131072 1048576     # decode, per rank
@@ -66,7 +66,7 @@ bash engine/attn/tests/gen.sh gen_mhc.py mhc --layers 2,30 --T 64
 ```
 
 Generators run model.py with torchref in the canary-roce image on the real checkpoint (`--check`
-asserts the traced copy equals model.py). Cases in `~/dsgb10-data/attntests/`: l0, l2, l20 (T=300/600,
+asserts the traced copy equals model.py). Cases in `~/spark_tp4-data/attntests/`: l0, l2, l20 (T=300/600,
 topk 64), long32k (T=32000, topk 512, 2048-block pool, decode only), dspark, mhc, stale_index_k.
 `attn_tests` on `stale_index_k` fails two checks by design (`L2_c1_iscore`, `L2_c1_itopk`): the case
 reproduces [model.py's bug](#accuracy-against-modelpy), which the kernels do not copy.
@@ -87,12 +87,12 @@ script's header has its usage.
   table of the turns with rank 0's turn lines. `turns_cmp.py BASE NEW` compares two tables by the rule a
   default change must pass (no turn 2 % slower, the geomean 2 % faster).
 - `moe_sweep.sh DIR KBUILD`: the prefill MoE and mHC boundary knobs' bit tests and sweeps, then `pick.py`'s
-  `DSGB10_MOE_TUNE` line (`--later`: also the candidates kept for a later sweep). That line names the knobs
+  `SPARK_TP4_MOE_TUNE` line (`--later`: also the candidates kept for a later sweep). That line names the knobs
   to set; the engine at master has no runtime reader for it, since the knobs stay off by default, and
   `bench_kernels` takes them as `PF_DGRP`, `PF_DRING`, `PF_UPF` and `PF_TORD`.
 
 ```
-J=/data/dsgb10/jobs/x; mkdir -p $J   # or any directory outside the repo
+J=/data/spark_tp4/jobs/x; mkdir -p $J   # or any directory outside the repo
 setsid nohup engine/attn/tools/ringparts.sh $J sweep="engine/attn/tools/moe_sweep.sh $J engine/build/kernels" \
   > $J/drive.log 2>&1 < /dev/null &   # PREEMPT=0: not preemptible; progress: $J/parts.log, $J/steps.log
 ```

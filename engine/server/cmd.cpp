@@ -36,7 +36,7 @@ CopyCorpus g_corpus[model::kMaxSlots];         // each slot's prompt, kept betwe
 std::vector<int32_t> g_pred[model::kMaxSlots];  // each slot's prediction
 JumpForwardQueue g_jf[model::kMaxSlots];        // Wave 5 Phase H: each slot's hot jump-forward draft queue
 // slot's copy state for a run from `token` at pos0: the sequence before it is the model's history of the slot
-// (every rank holds it whole with DSGB10_COPY: serve sends the prompt from position 0)
+// (every rank holds it whole with SPARK_TP4_COPY: serve sends the prompt from position 0)
 bool copy_init(model::Model& m, int slot, int pos0, int32_t token, CopySrc& s) {
   const std::vector<int32_t>& h = m.history(slot);
   if (slot < 0 || slot >= model::kMaxSlots || pos0 < 1 || (int)h.size() < pos0) return false;
@@ -287,20 +287,20 @@ DecodeEnd spec_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
   cfg.pos_end = pos_end;
   cfg.gate = c.spec_gate;
   std::copy(c.spec_row_ms, c.spec_row_ms + model::ops::kDrafts + 1, cfg.step_ms);
-  // c1fast: DSGB10_RELAX_THRESH=T: a greedy one-session decode verifies drafts while survival >= T (fixed), the gate
-  // that pairs with DSGB10_RELAX's relaxed accept (sample.cu); sampled requests and batch steps keep the default gate
+  // c1fast: SPARK_TP4_RELAX_THRESH=T: a greedy one-session decode verifies drafts while survival >= T (fixed), the gate
+  // that pairs with SPARK_TP4_RELAX's relaxed accept (sample.cu); sampled requests and batch steps keep the default gate
   static const float relax_thresh = [] {
-    const char* v = getenv("DSGB10_RELAX_THRESH");
+    const char* v = getenv("SPARK_TP4_RELAX_THRESH");
     return v ? (float)atof(v) : -1.f;
   }();
   static const float relax_maxt = [] {
-    const char* v = getenv("DSGB10_RELAX_MAXT");
+    const char* v = getenv("SPARK_TP4_RELAX_MAXT");
     return v && atof(v) > 0. ? (float)atof(v) : 0.f;
   }();
   const bool rgate = relax_thresh >= 0.f && (!(c.sp.temperature > 0.f) || (relax_maxt > 0.f && c.sp.temperature <= relax_maxt));
-  // stack4: DSGB10_CF_ALPHA=A scales the one-session gate's threshold (the confidence MLP's calibration differs from the
+  // stack4: SPARK_TP4_CF_ALPHA=A scales the one-session gate's threshold (the confidence MLP's calibration differs from the
   // shipped head's; a threshold only decides which drafts are verified, never a token)
-  static const float cf_alpha = getenv("DSGB10_CF_ALPHA") ? (float)atof(getenv("DSGB10_CF_ALPHA")) : 1.f;
+  static const float cf_alpha = getenv("SPARK_TP4_CF_ALPHA") ? (float)atof(getenv("SPARK_TP4_CF_ALPHA")) : 1.f;
   auto gate_of = [&] { return rgate ? relax_thresh : rate.thresh(c) * cf_alpha; };
   auto verify = [&](int bound) {
     cfg.thresh = gate_of();
@@ -312,11 +312,11 @@ DecodeEnd spec_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
   cfg.thresh = gate_of();
   e.gate(cfg.thresh);
   static FILE* const slog = [] {
-    const char* v = getenv("DSGB10_STEP_LOG");
+    const char* v = getenv("SPARK_TP4_STEP_LOG");
     return v && *v ? std::fopen(v, "a") : (FILE*)nullptr;
   }();
-  static FILE* const mhf = [&] {  // stack4 (DSGB10_MH_DUMP=DIR on the rank that holds the pinned ring): DIR/mh.bin
-    const char* v = getenv("DSGB10_MH_DUMP");
+  static FILE* const mhf = [&] {  // stack4 (SPARK_TP4_MH_DUMP=DIR on the rank that holds the pinned ring): DIR/mh.bin
+    const char* v = getenv("SPARK_TP4_MH_DUMP");
     if (!v || !*v || !m.mh_dump(0)) return (FILE*)nullptr;
     std::string p = v;
     if (p.rfind("~/", 0) == 0 && getenv("HOME")) p = std::string(getenv("HOME")) + p.substr(1);
@@ -329,7 +329,7 @@ DecodeEnd spec_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
   std::vector<int32_t> slog_in;
   if (slog) slog_in.push_back(c.tokens[0]);
   if (slog) std::fprintf(slog, "{\"req\":1,\"pos0\":%d,\"max_new\":%d,\"temp\":%.3f,\"n_top\":%d}\n", c.pos0, c.max_new, c.sp.temperature, model::ops::samp_n_top(c.sp.n_top));
-  // Wave 5 Phase H: arm live EcoSpec solo sibling execution when DSGB10_ECOSPEC=1 and a free shadow slot is given.
+  // Wave 5 Phase H: arm live EcoSpec solo sibling execution when SPARK_TP4_ECOSPEC=1 and a free shadow slot is given.
   const int cur_slot = m.slot();
   const bool eco_active = (c.eco_shadow_slot >= 0) && dspark::EcoSpecCfg::get().on &&
                           model::detail::eco_begin_solo(m, cur_slot, c.eco_shadow_slot, c.pos0);
@@ -385,7 +385,7 @@ DecodeEnd spec_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
       std::fwrite(hd, 4, 4, mhf);
       std::fwrite(m.mh_dump(first + i), 2 * 15360, (size_t)std::max(0, std::min(o.step_rows, 8)), mhf);
     }
-    if (slog) {  // stack4 (DSGB10_STEP_LOG, measurement only): every row's sample, the rejected rows' too
+    if (slog) {  // stack4 (SPARK_TP4_STEP_LOG, measurement only): every row's sample, the rejected rows' too
       std::fprintf(slog, "{\"i\":%d,\"p\":%d,\"R\":%d,\"n\":%d,\"in\":[", i, o.pos0, o.step_rows, o.rows);
       for (size_t j = 0; j < slog_in.size(); ++j) std::fprintf(slog, "%s%d", j ? "," : "", slog_in[j]);
       std::fprintf(slog, "],\"out\":[");
@@ -399,7 +399,7 @@ DecodeEnd spec_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
       std::fprintf(slog, "],\"s\":[");
       for (int j = 0; j < kD; ++j) std::fprintf(slog, "%s%.5f", j ? "," : "", o.survival[j]);
       std::fprintf(slog, "]");
-      static const bool slog_cf = getenv("DSGB10_CF_MLP") != nullptr;
+      static const bool slog_cf = getenv("SPARK_TP4_CF_MLP") != nullptr;
       if (slog_cf) {
         std::fprintf(slog, ",\"cf\":[");
         for (int j = 0; j < 15; ++j) std::fprintf(slog, "%s%.4f", j ? "," : "", o.cf[j]);
@@ -459,7 +459,7 @@ DecodeEnd spec_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
     if (!stop && (ctl_pause(o) || (c.max_steps > 0 && i + 1 >= c.max_steps))) stop = true, e.why = kEndPause;
     const bool jf_want_wide = (cs != nullptr && has_jump_forward(cur_slot, o.next_pos0) && jump_forward_size(cur_slot) > kD);
     if (!stop && (jf_want_wide || (cs && e.sampled >= enter_after && cs->ready(enter)))) {
-      // copy drafts (DSGB10_COPY_SW): the step queued behind this one runs and its tokens count; the change comes after it
+      // copy drafts (SPARK_TP4_COPY_SW): the step queued behind this one runs and its tokens count; the change comes after it
       // (if the source still matches then), with nothing queued
       if (sw_on && i + 1 < launched) sw_wait = true;
       else stop = true, e.why = kEndSwitch;
@@ -490,7 +490,7 @@ DecodeEnd spec_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
     if (stop) {
       if (slog) std::fflush(slog);
       if (mhf) std::fflush(mhf);
-      static const bool cert_log = getenv("DSGB10_CERT_CHECK") || getenv("DSGB10_CERT_LOG");
+      static const bool cert_log = getenv("SPARK_TP4_CERT_CHECK") || getenv("SPARK_TP4_CERT_LOG");
       if (uint32_t cs[8]; cert_log && m.cert_stats(cs)) {
         float ratio;
         std::memcpy(&ratio, &cs[4], 4);
@@ -534,7 +534,7 @@ DecodeEnd spec_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
 // repeats a source for CopyKnobs::enter tokens, batch spec steps of this one request (spec_batch_loop, solo), whose
 // rows may be copy windows; back after CopyKnobs::exit steps without a copy. Each change ends one loop as a stop
 // does and starts the other from the last token, as a request's slices do. One DecodeEnd for the whole run.
-int g_bits_mode = 0;  // exact (DSGB10_BITS_LOG): 0 the speculative loop, 1 batch spec steps of one request (copy steps)
+int g_bits_mode = 0;  // exact (SPARK_TP4_BITS_LOG): 0 the speculative loop, 1 batch spec steps of one request (copy steps)
 DecodeEnd copy_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample& on) {
   const CopyKnobs& kn = CopyKnobs::get();
   CopySrc cs;
@@ -546,7 +546,7 @@ DecodeEnd copy_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
   int32_t last = c.tokens[0];
   bool copy = (kn.mintok <= 0 && cs.ready(kn.enter)) || (has_jump_forward(m.slot(), -1) && jump_forward_size(m.slot()) > model::ops::kDrafts);
   int switches = 0, bsteps = 0, at0 = copy ? 0 : -1, src0 = cs.src, mlen0 = cs.mlen;
-  int unprod = 0;  // copy drafts (DSGB10_COPY_SW): visits to copy steps in a row that ended with under kn.enter copied tokens
+  int unprod = 0;  // copy drafts (SPARK_TP4_COPY_SW): visits to copy steps in a row that ended with under kn.enter copied tokens
   int steps_done = 0;
   for (bool first = true;; first = false) {
     const int base = tot.sampled;
@@ -629,10 +629,10 @@ DecodeEnd copy_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample&
 DecodeEnd decode_loop(model::Model& m, const Cmd& c, Watchdog& wd, const OnSample& on0) {
   LoopScope _ls(m, c.flags);
   g_t_wait.clear(), g_t_late.clear(), g_t_launch.clear();
-  // exact (DSGB10_BITS_LOG=FILE, measurement only, rank 0): every emitted token with the bits of its logit and of its
+  // exact (SPARK_TP4_BITS_LOG=FILE, measurement only, rank 0): every emitted token with the bits of its logit and of its
   // log-probability, and the step that computed it (mode, the step's rows, the row)
   static FILE* const blog = [] {
-    const char* v = getenv("DSGB10_BITS_LOG");
+    const char* v = getenv("SPARK_TP4_BITS_LOG");
     return v && *v ? std::fopen(v, "a") : (FILE*)nullptr;
   }();
   OnSample onb;
@@ -854,7 +854,7 @@ std::vector<float> batch_tf_loop(model::Model& m, const Cmd& c, const std::vecto
                                  const std::vector<std::vector<int32_t>>& tokens, Watchdog& wd, const OnBatch& on,
                                  model::Sink* sink) {
   const int n = (int)e.size(), G = c.rows;
-  const int gmax = getenv("DSGB10_TF_SESSROWS") ? model::kMaxRows : model::kMaxSessRows;  // exact: a test of long runs
+  const int gmax = getenv("SPARK_TP4_TF_SESSROWS") ? model::kMaxRows : model::kMaxSessRows;  // exact: a test of long runs
   if (n < 1 || n > model::ops::kMaxSess || G < 1 || G > gmax || (int)tokens.size() != n)
     die("batch_tf: %d entries, %d rows of each per step (1..%d)", n, G, gmax);
   for (int k = 0; k < n; ++k)
@@ -1055,12 +1055,12 @@ std::vector<DecodeEnd> spec_batch_loop(model::Model& m, const Cmd& c, const std:
     int S = 0, bound = 0, lim = INT32_MAX;
     for (int k = 0; k < n; ++k)
       if (on_now(k)) ++S;
-    // night T2/T4 (DSGB10_BUDGET=1): every entry may draft up to the rows left after one per entry, and the
+    // night T2/T4 (SPARK_TP4_BUDGET=1): every entry may draft up to the rows left after one per entry, and the
     // device's gate keeps the step within kMaxRows by survival across the entries (lossless)
-    static const bool budget = getenv("DSGB10_BUDGET") && atoi(getenv("DSGB10_BUDGET")) > 0;
-    // wide64: with DSGB10_WIDE (the model's spec_batch_rows() > 16), steps of at least DSGB10_WIDE_S entries (6) may
+    static const bool budget = getenv("SPARK_TP4_BUDGET") && atoi(getenv("SPARK_TP4_BUDGET")) > 0;
+    // wide64: with SPARK_TP4_WIDE (the model's spec_batch_rows() > 16), steps of at least SPARK_TP4_WIDE_S entries (6) may
     // reach those rows; fewer entries keep the 16-row steps
-    static const int wide_s = getenv("DSGB10_WIDE_S") ? atoi(getenv("DSGB10_WIDE_S")) : 6;
+    static const int wide_s = getenv("SPARK_TP4_WIDE_S") ? atoi(getenv("SPARK_TP4_WIDE_S")) : 6;
     const int rows_cap = S >= wide_s ? m.spec_batch_rows() : model::kDecodeRows;
     const int kDb = dspark::draft_rows_batch();  // blk7: the batch passes' rows
     const int cap = !S ? 0 : budget ? std::min({kDb, c.spec_drafts, rows_cap - S})
@@ -1070,17 +1070,17 @@ std::vector<DecodeEnd> spec_batch_loop(model::Model& m, const Cmd& c, const std:
     b.cfg.max_drafts = std::max(0, std::min(kD, c.spec_drafts));
     b.cfg.gate = c.spec_gate;
     std::copy(c.spec_row_ms, c.spec_row_ms + kD + 1, b.cfg.step_ms);
-    static const bool relax_batch_on = getenv("DSGB10_RELAX_BATCH") && atoi(getenv("DSGB10_RELAX_BATCH")) > 0;
+    static const bool relax_batch_on = getenv("SPARK_TP4_RELAX_BATCH") && atoi(getenv("SPARK_TP4_RELAX_BATCH")) > 0;
     static const float relax_bthresh = [] {
-      const char* v = getenv("DSGB10_RELAX_BATCH_THRESH");
+      const char* v = getenv("SPARK_TP4_RELAX_BATCH_THRESH");
       return v ? (float)atof(v) : -1.f;
     }();
     static const float relax_bmaxt = [] {
-      const char* v = getenv("DSGB10_RELAX_MAXT");
+      const char* v = getenv("SPARK_TP4_RELAX_MAXT");
       return v && atof(v) > 0. ? (float)atof(v) : 0.f;
     }();
     static const float wide_thresh = [] {
-      const char* v = getenv("DSGB10_WIDE_THRESH");
+      const char* v = getenv("SPARK_TP4_WIDE_THRESH");
       return v ? (float)atof(v) : -1.f;
     }();
     for (int k = 0; k < n; ++k) {
@@ -1301,7 +1301,7 @@ std::vector<DecodeEnd> spec_batch_loop(model::Model& m, const Cmd& c, const std:
     }
     // copy drafts, one request alone (decode_loop): `solo` steps without a copy, and no source in sight: it goes on
     // in the speculative loop
-    // copy drafts (DSGB10_COPY_SW): a visit that has not had kn.enter copied tokens accepted leaves at its first step without
+    // copy drafts (SPARK_TP4_COPY_SW): a visit that has not had kn.enter copied tokens accepted leaves at its first step without
     // a copy; and the change waits for the step queued (its tokens count), then ends with nothing queued
     bool sw_now = solo > 0 && n == 1 && live[0] && !ending[0] && !has_jump_forward(e[0].slot, -1) &&
                   src[0] && !src[0]->ready(kn.match) &&
@@ -1418,7 +1418,7 @@ void follow(model::Model& m, comm::Ring& ring, Watchdog& wd, int rank) {
       if (c.n < 0 || c.n > (2 << 20)) die("cmd: invalid token count %d", c.n);
       std::vector<int32_t> t((size_t)c.n);
       bcast_payload(ring, t.data(), t.size() * 4, rank);
-      if (c.delta) {  // copy drafts (DSGB10_COPY_DELTA): this rank's history below pos0 is rank 0's, or the matchers part
+      if (c.delta) {  // copy drafts (SPARK_TP4_COPY_DELTA): this rank's history below pos0 is rank 0's, or the matchers part
         const std::vector<int32_t>& hh = m.history(c.slot);
         if ((int)hh.size() < c.pos0 || copy_hist_hash(hh.data(), c.pos0) != c.hist_hash)
           die("copy delta: rank %d's history of slot %d (%zu tokens) is not rank 0's below %d", rank, c.slot, hh.size(),

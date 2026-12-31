@@ -5,11 +5,11 @@ session resumed, a regenerate, seeded sampling with logprobs, cancel, release. E
 compared with the same prompt prefilled cold in a fresh session (greedy tokens and the first token's
 logprob). Prompts are slices of a golden token sequence.
 
-  python3 engine/server/tests/serve_test.py [--socket /tmp/dsgb10-engine.sock] [--tokens tokens.npy]
+  python3 engine/server/tests/serve_test.py [--socket /tmp/spark_tp4-engine.sock] [--tokens tokens.npy]
   python3 engine/server/tests/serve_test.py --speed      # cold prefill 1k..32k and decode tok/s
   python3 engine/server/tests/serve_test.py --ced        # CED's turn rule (the server's default)
 
-The reuse checks without --ced need an exact server (dsgb10_rank --mode serve --exact). With --ced the
+The reuse checks without --ced need an exact server (spark-tp4-rank --mode serve --exact). With --ced the
 cases follow CED's turn rule (docs/engine.md, Serving): a turn of at least 128 new positions replays
 the decoder and must equal the same prompt prefilled cold, bit for bit; a shorter one continues
 exactly and must equal the same history replayed in a fresh session.
@@ -337,8 +337,8 @@ def speed(e, T):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--socket', default='/tmp/dsgb10-engine.sock')
-    ap.add_argument('--tokens', default='/data/dsgb10/golden/long/tokens.npy')
+    ap.add_argument('--socket', default='/tmp/spark_tp4-engine.sock')
+    ap.add_argument('--tokens', default='/data/spark_tp4/golden/long/tokens.npy')
     ap.add_argument('--speed', action='store_true')
     ap.add_argument('--ced', action='store_true', help="CED's turn rule (the server's default; else --exact)")
     a = ap.parse_args()

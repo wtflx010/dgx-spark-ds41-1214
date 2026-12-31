@@ -1,4 +1,4 @@
-// dsgb10 kernels: the weight-streaming GEMVs of one decode/verify step (M <= 16 activation rows) and
+// spark_tp4 kernels: the weight-streaming GEMVs of one decode/verify step (M <= 16 activation rows) and
 // the prefill GEMMs (chunks of M rows, prefill.cu), on per-rank (TP=4) shapes. All tensors are device
 // pointers in the checkpoint's own formats: e4m3 (uint8), packed e2m1 (uint8, low nibble first),
 // ue8m0 scales (uint8), bf16.
@@ -213,7 +213,7 @@ void gemv_fp4w_f32(const __nv_bfloat16* x, int M, const uint8_t* W, const uint8_
 // Wave 10A: Single-read tiled MXFP4-weight x BF16-act -> fp32 GEMM (for w_.head4 across M = 1..576).
 void gemm_fp4w_f32_p(const __nv_bfloat16* x, int M, const uint8_t* W, const uint8_t* S, int N, int K, float* yf,
                      cudaStream_t st);
-// Wave 4C (DSGB10_DEC_FP4): MSE-optimal FP8-L1 -> MXFP4-L3 quantizer + MXFP8xMXFP4 decode GEMVs (M <= kLowRows).
+// Wave 4C (SPARK_TP4_DEC_FP4): MSE-optimal FP8-L1 -> MXFP4-L3 quantizer + MXFP8xMXFP4 decode GEMVs (M <= kLowRows).
 void quant_fp8_to_mxf4_l3(const uint8_t* W8, const uint8_t* S8, uint8_t* W4, uint8_t* S4, int N, int K,
                           cudaStream_t st);
 void gemv_mxf4(const uint8_t* xq, const uint8_t* xs, int M, const uint8_t* W4, const uint8_t* S4, int N, int K,
@@ -224,7 +224,7 @@ void gemv_mxf4_norm(const __nv_bfloat16* x, const __nv_bfloat16* norm_w, float e
                     uint8_t* q_out = nullptr, uint8_t* qs_out = nullptr);
 void gemv_mxf4_woa(const uint8_t* xq, const uint8_t* xs, int M, const uint8_t* W4, const uint8_t* S4, int N, int K,
                    int group_rows, uint8_t* oq, uint8_t* os, GemvCfg cfg, cudaStream_t st);
-// Wave 5C: BF16-L2 -> FP8-L1 startup quantizer (for DSGB10_DEC_GATE=1).
+// Wave 5C: BF16-L2 -> FP8-L1 startup quantizer (for SPARK_TP4_DEC_GATE=1).
 void quant_bf16_l2_to_fp8_l1(const uint8_t* W16, uint8_t* W8, uint8_t* S8, int N, int K, cudaStream_t st);
 // Wave 5B: 488-TFLOPS Blackwell MXFP4 x MXFP4 prefill GEMM (linear-nibble xq4 + L3 MXFP4 weights).
 void gemm_mxf4_k64_p(const uint8_t* xq4, const uint8_t* xs4, int M, const uint8_t* W4, const uint8_t* S4, int N, int K,
@@ -254,7 +254,7 @@ void rmsnorm_1280_mxf4(const __nv_bfloat16* x, const __nv_bfloat16* w, int M, fl
 // scores + bias (descending), weights = scores / (sum + 1e-20) * route_scale.
 void router_topk(const float* logits, const float* bias, int M, int E, int* idx, float* wts, float route_scale,
                  cudaStream_t st);
-// wide64: the same with batch-aware re-routing (moe_routed's DSGB10_OEA): every row keeps its top k0, its other
+// wide64: the same with batch-aware re-routing (moe_routed's SPARK_TP4_OEA): every row keeps its top k0, its other
 // picks prefer the step's core (the union of every row's top k0) among its top kp. One CTA. Lossy.
 void router_topk_oea(const float* logits, const float* bias, int M, int E, int* idx, float* wts, float route_scale, int k0,
                      int kp, cudaStream_t st, const int* sess = nullptr, const int* rows = nullptr,
@@ -313,7 +313,7 @@ struct MoeWeights {
   const uint8_t *w1, *s1, *w3, *s3, *w2, *s2;
   const uint8_t *sh_w1, *sh_s1, *sh_w3, *sh_s3, *sh_w2, *sh_s2;
   ScaleCode c1{}, c3{}, c2{};
-  // Wave 4C (DSGB10_DEC_FP4 bit 1): optional decode-only L3 MXFP4 copies of the shared expert (M <= kLowRows)
+  // Wave 4C (SPARK_TP4_DEC_FP4 bit 1): optional decode-only L3 MXFP4 copies of the shared expert (M <= kLowRows)
   const uint8_t *sh_w1_4 = nullptr, *sh_s1_4 = nullptr, *sh_w3_4 = nullptr, *sh_s3_4 = nullptr;
   const uint8_t *sh_w2_4 = nullptr, *sh_s2_4 = nullptr;
   ScaleCode sh_c1{}, sh_c3{}, sh_c2{};
@@ -389,7 +389,7 @@ void moe_routed_sh_had(const uint8_t* xq, const uint8_t* xs, const uint8_t* sh_x
                        const int32_t* dsml_slot_in = nullptr, const int32_t* dsml_sess_in = nullptr,
                        const int32_t* dsml_state = nullptr, int dsml_max_units = 0);
 // exact: oea_sess / oea_rows (device memory: the step's row -> session table [rows] and its row count, read when the
-// kernel runs): DSGB10_OEA's re-routing then applies only to a call whose rows (the step's rows oea_row0 ..) are of
+// kernel runs): SPARK_TP4_OEA's re-routing then applies only to a call whose rows (the step's rows oea_row0 ..) are of
 // two or more sessions. Null: to every call of MINROWS rows, as before.
 
 // ---- Prefill (prefill.cu): GEMMs for chunks of M rows (any M >= 1; built for 128..8192) on tensor
@@ -399,7 +399,7 @@ void moe_routed_sh_had(const uint8_t* xq, const uint8_t* xs, const uint8_t* sh_x
 // the input, e.g. wq_a + wkv). Every N must be a multiple of 64, K of 64. Weights tiled by tile_fp8.
 void gemm_fp8_p(const uint8_t* xq, const uint8_t* xs, int M, const Fp8Seg* segs, int nseg, int K, cudaStream_t st);
 // Wave 4P: Blackwell sm_121a TMA (UTMALDG + mbarrier + stmatrix) dispatch flag.
-// DSGB10_PF_TMA: 0 = force LDGSTS, 1 = force TMA (eligible shapes), unset (-1) = auto (FP8 M>=1024, MXFP4 M>=128).
+// SPARK_TP4_PF_TMA: 0 = force LDGSTS, 1 = force TMA (eligible shapes), unset (-1) = auto (FP8 M>=1024, MXFP4 M>=128).
 int pf_tma_mode();
 void set_pf_tma_override(int mode);  // -1: env, 0: off, 1: force on
 bool gemm_fp8_tma_variant_p(const uint8_t* xq, const uint8_t* xs, int M, const Fp8Seg* segs, int nseg, int K,
@@ -452,23 +452,23 @@ struct PrefillTuning {
   int tord = -1;  // tile order: k > 0 one tile of the most-picked experts, then k of the fewest (0: descending; -1: the default)
   int upf = -1;  // up: weights prefetched into L2 this many chunks of 256 k ahead (0: none; -1: the default)
   int dgrp = -1, dring = 3;  // down: column blocks per CTA (0: one, k_moe_down_p; -1: the default), weight steps in flight (3 or 9)
-  // DSGB10_PF_TUNE (all 0 = off = the default tiles; each gives the default tiles' bits):
+  // SPARK_TP4_PF_TUNE (all 0 = off = the default tiles; each gives the default tiles' bits):
   int gate_m = 0;  // the router gate (gemm_bf16_p with N = 384) in 32x32 tiles for calls of up to gate_m rows
   int sh_m = 0;    // the shared expert's w1/w3 in 32x64 tiles for calls of up to sh_m rows
   int down_m = 0;  // the down kernel by column groups (dgrp 10) and tile order 1 for chunks of down_m rows or more
 };
 void prefill_tuning(const PrefillTuning& t);
-// DSGB10_PF_TUNE=hc[=ROWS],gate[=M],sh[=M],small[=M],down[=M] (unset or empty: today's kernels). hc: the split mHC boundary
+// SPARK_TP4_PF_TUNE=hc[=ROWS],gate[=M],sh[=M],small[=M],down[=M] (unset or empty: today's kernels). hc: the split mHC boundary
 // (hc_boundary_split) for chunks of up to ROWS rows a rank (default 344); gate / sh / small (= both): the small tiles
 // for calls of up to M rows (default 256); down: dgrp 10 + tord 1 from M rows (default 4096).
-// DSGB10_PF_TUNE=@FILE (tests): the same text read from FILE, re-read by prefill_tune_poll() when the file changes.
+// SPARK_TP4_PF_TUNE=@FILE (tests): the same text read from FILE, re-read by prefill_tune_poll() when the file changes.
 void prefill_tune_env(int rank);
 void prefill_tune_poll();
 struct MoePCfg {
   int phases = 31;               // 1 bucketing, 2 shared expert, 4 routed up, 8 routed down, 16 combine
   cudaStream_t side = nullptr;   // if set, the shared expert's GEMMs run there, beside the routed experts
   int col0 = 0, cols = 0;        // down and combine: output columns [col0, col0 + cols) (0: all), multiples of 128
-  bool fp4_act = false;          // DSGB10_PF_MOE_FP4: xq/hq in lane-matched MXFP4 (488-TFLOPS mxf4 MMA)
+  bool fp4_act = false;          // SPARK_TP4_PF_MOE_FP4: xq/hq in lane-matched MXFP4 (488-TFLOPS mxf4 MMA)
   const uint8_t* sh_xq4 = nullptr;  // Wave 6A: MXFP4 shared-expert activations (uses w.sh_w1_4/w3_4/w2_4)
   const uint8_t* sh_xs4 = nullptr;
   int tile_rows = 0;                // Wave 11C: 16 or 32 for small-bucket wide decode MoE (0: default 64)
@@ -516,7 +516,7 @@ void moe_prefill_w73_down_rs(const comm::DevChannel& ch, void* ws, int M, int E,
 // A layer's weights the plan may prefetch, in the order its step reads them: wq_a + wkv, wq_b (+ the indexer's
 // wq_b), wo_a, wo_b, the router gate; each up to four tensors (weights, scales; n 0: none).
 // kL2pfSh13, kL2pfSh2 = the shared expert's w1 + w3 and w2 (read by moe_up / moe_down after the gate);
-// only a DSGB10_L2PF plan prefetches them
+// only a SPARK_TP4_L2PF plan prefetches them
 enum { kL2pfWqa, kL2pfWqb, kL2pfWoa, kL2pfWob, kL2pfGate, kL2pfSh13, kL2pfSh2, kL2pfTargets };
 struct L2pfTarget {
   const void* p[4];
@@ -532,7 +532,7 @@ struct L2pfState {  // device memory: how far a layer's windows got (they run in
 // prefetch once the window's collective has arrived; nullptr for the attention.
 void l2pf_window(const L2pfTarget (&t)[kL2pfTargets], int layer, int window, int R, const unsigned long long* arrived,
                  const unsigned long long* finished, L2pfState* state, cudaStream_t s);
-// DSGB10_L2PF=SPEC or @FILE (unset: the kernel and launches above, unchanged). With it, every window
+// SPARK_TP4_L2PF=SPEC or @FILE (unset: the kernel and launches above, unchanged). With it, every window
 // launches k_l2pf2, which takes its plan (targets) and budgets by row class from device memory, so a running engine
 // can be switched (a paired measurement in one engine start): l2pf_tune_poll() re-reads FILE when it changes.
 // SPEC: items separated by ';' or '/': "off" (the stock plan and budgets, computed on the device), "pace=GBPS", or

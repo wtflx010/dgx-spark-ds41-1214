@@ -306,7 +306,7 @@ void test_wide_buckets_896() {
   for (int r : exact_hits) {
     if (model::ops::spec_body_rows(r) != r) ++err;
   }
-  // Exhaustive R = 1..896 + copy_fit with DSGB10_EXACT_SOLO=136
+  // Exhaustive R = 1..896 + copy_fit with SPARK_TP4_EXACT_SOLO=136
   for (int R = 1; R <= model::kMaxRows; ++R) {
     const int B = model::ops::spec_body_rows(R);
     if (B < R || B > model::kMaxRows) ++err;

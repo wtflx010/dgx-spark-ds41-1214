@@ -1,74 +1,74 @@
 #!/bin/bash
 # The engine as a service (docs/engine.md, "Launch and stop"): the four ranks in serve mode and the
-# front-end, dsfront, under a supervisor on rank 0 that holds the ring lock while it serves and restarts
+# front-end, spark-tp4-front, under a supervisor on rank 0 that holds the ring lock while it serves and restarts
 # what fails, with bounded backoff. No systemd unit and no system configuration: the supervisor is a
 # detached bash process, started and stopped by hand.
 #   engine/server/service.sh start     # returns once it serves, or failed (START_WAIT s, default 900; 0: at once).
-#                                      # dsfront answers at once. Behind a busy ring the start waits as during a
+#                                      # spark-tp4-front answers at once. Behind a busy ring the start waits as during a
 #                                      # lend: the engine starts once no job waits, or as soon as the job on the
 #                                      # ring ends if a request waits (it is preempted unless PREEMPT=0)
 #   engine/server/service.sh stop      # rank 0 first (it stops ranks 1-3), then the front-end; the ring is free
 #   engine/server/service.sh status    # exit 0 serving, 1 starting / restarting / lent / not answering, 3 not running
 #   engine/server/service.sh restart   # stop, then start (with this environment's settings, as start)
-#   engine/server/service.sh forget    # the kept sessions gone on every box, and dsfront's saved table
+#   engine/server/service.sh forget    # the kept sessions gone on every box, and spark-tp4-front's saved table
 #                                      # (not while it runs: stop --forget stops it first)
 # Settings, from the environment of start (written to run/settings, which status and stop read):
-#   DSGB10_ADDR, DSGB10_PORT  the front-end's addresses and port: 127.0.0.1 and 18893, a test port. One
+#   SPARK_TP4_ADDR, SPARK_TP4_PORT  the front-end's addresses and port: 127.0.0.1 and 18893, a test port. One
 #                             or more IPv4 addresses, separated by spaces or commas ("127.0.0.1 <private
 #                             address>": loopback, and the box's address on a private network), each a
 #                             specific one, never 0.0.0.0 (HTTP stays off public interfaces). Port 8888 is
-#                             the production endpoint: only with DSGB10_PROD=1
-#   DSGB10_KEY_FILE           the API key, which dsfront reads from this file (mode 600):
-#                             ~/dsgb10-data/dev-api-key. It is never on a command line
-#   DSGB10_ENGINE_ARGS        the engine's arguments after --mode serve --socket <run/engine.sock>:
+#                             the production endpoint: only with SPARK_TP4_PROD=1
+#   SPARK_TP4_KEY_FILE           the API key, which spark-tp4-front reads from this file (mode 600):
+#                             ~/spark_tp4-data/dev-api-key. It is never on a command line
+#   SPARK_TP4_ENGINE_ARGS        the engine's arguments after --mode serve --socket <run/engine.sock>:
 #                             --max-ctx 262144 (the rest are serve's defaults)
-#   DSGB10_FRONT_ARGS         more of dsfront's arguments
-#   DSGB10_NOTE               added to ring.owner: how long the service will hold the ring, say
-#   DSGB10_BIN, DSGB10_FRONT_BIN  the binaries, copied at start (to the workers once the service has
+#   SPARK_TP4_FRONT_ARGS         more of spark-tp4-front's arguments
+#   SPARK_TP4_NOTE               added to ring.owner: how long the service will hold the ring, say
+#   SPARK_TP4_BIN, SPARK_TP4_FRONT_BIN  the binaries, copied at start (to the workers once the service has
 #                             the ring), so a later build does not change a running service:
-#                             engine/build/server/dsgb10_rank, frontend/target/release/dsfront
-#   DSGB10_YIELD_IDLE_S (600) the ring is lent to a job that waits for it (run4.sh, ring.sh) once no
+#                             engine/build/server/spark-tp4-rank, frontend/target/release/spark-tp4-front
+#   SPARK_TP4_YIELD_IDLE_S (600) the ring is lent to a job that waits for it (run4.sh, ring.sh) once no
 #                             request has come for this long, and comes back when the job is done
 #                             (docs/engine.md, "Borrowing the ring")
-#   DSGB10_HOLD_S (600)       while the engine is down (lent, or restarting) dsfront holds a request this
+#   SPARK_TP4_HOLD_S (600)       while the engine is down (lent, or restarting) spark-tp4-front holds a request this
 #                             long, then answers 503 with Retry-After
 #   MIN_AVAIL_GIB (100)       a box with less MemAvailable than this after the page-cache eviction fails
 #                             the engine's start (a rank needs ~90 GiB: an OOM can hang a box)
-#   DSGB10_KEEP_GIB (4)       kept sessions (docs/engine.md): an engine stop (stop, restart, a lend)
+#   SPARK_TP4_KEEP_GIB (4)       kept sessions (docs/engine.md): an engine stop (stop, restart, a lend)
 #                             keeps the sessions for the next start: those in the disk tier, and those in
 #                             device memory, the most recently used first, up to this many GiB written at
 #                             the stop (0: nothing is kept). The engine runs with --disk-tag service, so
 #                             that its files are the service's alone
-#   DSGB10_LOCK_CLOCKS (1), DSGB10_GPU_CLOCK (3003)
+#   SPARK_TP4_LOCK_CLOCKS (1), SPARK_TP4_GPU_CLOCK (3003)
 #                             lock GB10 GPU SM clocks (nvidia-smi -pm 1; -lgc) across all 4 ranks at start
-#   DSGB10_TUNE_IRQS (1), DSGB10_IRQ_CPUS (0-4,10-14)
+#   SPARK_TP4_TUNE_IRQS (1), SPARK_TP4_IRQ_CPUS (0-4,10-14)
 #                             pin mlx5, nvme and NIC IRQs onto Cortex-A725 cores on 20-core GB10 nodes
 # The boxes, from the environment of every command: FLEET, the fleet file (default fleet/homelab.conf;
 # ringlock.sh): the workers (RANK<r>_SSH), the service's directory (SERVICE_DIR), each rank's files; it is
 # installed beside the frozen engine as bin/fleet.conf on every box, where the engine reads it.
-# Files: SERVICE_DIR/{bin,logs} (~/dsgb10/service here) on every box; on rank 0 also run/ (mode 700: the
-# engine's socket, dsfront's admin socket, pids, state, settings). Logs: logs/service.log (the
+# Files: SERVICE_DIR/{bin,logs} (~/spark_tp4/service here) on every box; on rank 0 also run/ (mode 700: the
+# engine's socket, spark-tp4-front's admin socket, pids, state, settings). Logs: logs/service.log (the
 # supervisor), rank.0.log and front.log on rank 0, rank.<r>.log on each worker; rotated at every (re)start
 # and, on rank 0, once over LOG_MIB (64); KEEP (5). Kept sessions, mode 600 in directories of mode 700:
 # rank<r>.service.spill and .index in the engine's spill directory on every box (the fleet's
-# RANK<r>_SPILL: /data/dsgb10/spill on rank 0, ~/dsgb10/spill on the others), server.service.index (the
-# sessions' token histories) beside rank 0's; and run/front.table, dsfront's session table (the
+# RANK<r>_SPILL: /data/spark_tp4/spill on rank 0, ~/spark_tp4/spill on the others), server.service.index (the
+# sessions' token histories) beside rank 0's; and run/front.table, spark-tp4-front's session table (the
 # conversations' text), saved at its stop; forget removes them.
-# A test instance, from the environment of every command: DSGB10_MOCK=1 runs dsfront's mock engine in
+# A test instance, from the environment of every command: SPARK_TP4_MOCK=1 runs spark-tp4-front's mock engine in
 # place of the four ranks, on rank 0 alone, and touches no rank, worker or page cache; it needs its own
-# DSGB10_HOME (in place of SERVICE_DIR), DSGB10_PORT and RING_LOCK (tests/yield_test.sh).
+# SPARK_TP4_HOME (in place of SERVICE_DIR), SPARK_TP4_PORT and RING_LOCK (tests/yield_test.sh).
 set -u
-NAME=dsgb10_rank
+NAME=spark-tp4-rank
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 . "$(dirname "$SELF")/ringlock.sh"  # the fleet (FLEET_*); LOCK (RING_LOCK), RING_OWNER, RING_WANTS, RING_RECLAIM
-H=${DSGB10_HOME:-$(fleet_local "$FLEET_SERVICE_DIR")}
+H=${SPARK_TP4_HOME:-$(fleet_local "$FLEET_SERVICE_DIR")}
 RH=${H#"$HOME"/}  # here, and on the workers (relative to their home)
 RUN=$H/run LOGS=$H/logs
 SOCK=$RUN/engine.sock ADMIN=$RUN/front.admin
 OWNERF=$RING_OWNER
 WS=("${FLEET_WORKERS[@]}")  # ranks 1-3
-MOCK=${DSGB10_MOCK:-0}
+MOCK=${SPARK_TP4_MOCK:-0}
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=10)
 KEEP=${KEEP:-5} LOG_MIB=${LOG_MIB:-64}
 READY_S=${READY_S:-600}           # rank 0 must be listening this long after it starts (it takes ~60 s)
@@ -89,17 +89,17 @@ state() {  # state words...: run/state is "<state> <epoch> <what>"; starting|wai
 }
 
 settings() {
-  ADDR=${DSGB10_ADDR:-127.0.0.1} PORT=${DSGB10_PORT:-18893}
-  KEY=${DSGB10_KEY_FILE:-$HOME/dsgb10-data/dev-api-key}
-  EARGS=${DSGB10_ENGINE_ARGS:---max-ctx 262144} FARGS=${DSGB10_FRONT_ARGS:-} NOTE=${DSGB10_NOTE:-}
-  [ "$MOCK" = 1 ] && EARGS=${DSGB10_ENGINE_ARGS:---delay-ms 5}  # the mock engine's arguments
-  BIN=${DSGB10_BIN:-$SRC/engine/build/server/$NAME} FBIN=${DSGB10_FRONT_BIN:-$SRC/frontend/target/release/dsfront}
+  ADDR=${SPARK_TP4_ADDR:-127.0.0.1} PORT=${SPARK_TP4_PORT:-18893}
+  KEY=${SPARK_TP4_KEY_FILE:-$HOME/spark_tp4-data/dev-api-key}
+  EARGS=${SPARK_TP4_ENGINE_ARGS:---max-ctx 262144} FARGS=${SPARK_TP4_FRONT_ARGS:-} NOTE=${SPARK_TP4_NOTE:-}
+  [ "$MOCK" = 1 ] && EARGS=${SPARK_TP4_ENGINE_ARGS:---delay-ms 5}  # the mock engine's arguments
+  BIN=${SPARK_TP4_BIN:-$SRC/engine/build/server/$NAME} FBIN=${SPARK_TP4_FRONT_BIN:-$SRC/frontend/target/release/spark-tp4-front}
   MIN_AVAIL_GIB=${MIN_AVAIL_GIB:-100}
-  YIELD_IDLE_S=${DSGB10_YIELD_IDLE_S:-600} HOLD_S=${DSGB10_HOLD_S:-600}
-  KEEP_GIB=${DSGB10_KEEP_GIB:-4}
-  LOCK_CLOCKS=${DSGB10_LOCK_CLOCKS:-1} GPU_CLOCK=${DSGB10_GPU_CLOCK:-3003}
-  TUNE_IRQS=${DSGB10_TUNE_IRQS:-1} IRQ_CPUS=${DSGB10_IRQ_CPUS:-0-4,10-14}
-  DROP_CACHES=${DSGB10_DROP_CACHES:-1} CLEAR_SWAP=${DSGB10_CLEAR_SWAP:-1} FSTRIM=${DSGB10_FSTRIM:-1}
+  YIELD_IDLE_S=${SPARK_TP4_YIELD_IDLE_S:-600} HOLD_S=${SPARK_TP4_HOLD_S:-600}
+  KEEP_GIB=${SPARK_TP4_KEEP_GIB:-4}
+  LOCK_CLOCKS=${SPARK_TP4_LOCK_CLOCKS:-1} GPU_CLOCK=${SPARK_TP4_GPU_CLOCK:-3003}
+  TUNE_IRQS=${SPARK_TP4_TUNE_IRQS:-1} IRQ_CPUS=${SPARK_TP4_IRQ_CPUS:-0-4,10-14}
+  DROP_CACHES=${SPARK_TP4_DROP_CACHES:-1} CLEAR_SWAP=${SPARK_TP4_CLEAR_SWAP:-1} FSTRIM=${SPARK_TP4_FSTRIM:-1}
 }
 
 # the front-end's addresses, one per line; its URLs; every address's /health code; all of them 200
@@ -116,27 +116,27 @@ health_ok() {
 
 check() {
   local a
-  [ -n "$(addrs)" ] || die "DSGB10_ADDR is empty"
+  [ -n "$(addrs)" ] || die "SPARK_TP4_ADDR is empty"
   for a in $(addrs); do
     case $a in
       0.0.0.0 | :: | '[::]' | '*') die "will not listen on '$a': specific addresses only, never 0.0.0.0 (HTTP stays off public interfaces)" ;;
     esac
-    [[ $a =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "'$a' in DSGB10_ADDR is not an IPv4 address"
+    [[ $a =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "'$a' in SPARK_TP4_ADDR is not an IPv4 address"
   done
-  [ "$(addrs | sort | uniq -d)" = "" ] || die "DSGB10_ADDR names an address twice"
-  [[ $PORT =~ ^[0-9]+$ ]] || die "DSGB10_PORT '$PORT' is not a port"
-  [ "$PORT" != 8888 ] || [ "${DSGB10_PROD:-}" = 1 ] || die "port 8888 is the production endpoint: DSGB10_PROD=1"
+  [ "$(addrs | sort | uniq -d)" = "" ] || die "SPARK_TP4_ADDR names an address twice"
+  [[ $PORT =~ ^[0-9]+$ ]] || die "SPARK_TP4_PORT '$PORT' is not a port"
+  [ "$PORT" != 8888 ] || [ "${SPARK_TP4_PROD:-}" = 1 ] || die "port 8888 is the production endpoint: SPARK_TP4_PROD=1"
   if [ "$KEY" != "none" ]; then
     [ -r "$KEY" ] || die "no API key file $KEY"
     [ $((8#$(stat -c %a "$KEY") & 8#077)) = 0 ] || die "$KEY can be read by others: chmod 600 it"
   fi
-  [[ $YIELD_IDLE_S =~ ^[0-9]+$ && $HOLD_S =~ ^[0-9]+$ ]] || die "DSGB10_YIELD_IDLE_S and DSGB10_HOLD_S are seconds"
-  [[ $KEEP_GIB =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "DSGB10_KEEP_GIB '$KEEP_GIB' is not GiB"
-  [[ $LOCK_CLOCKS =~ ^[01]$ && $TUNE_IRQS =~ ^[01]$ ]] || die "DSGB10_LOCK_CLOCKS and DSGB10_TUNE_IRQS are 0 or 1"
-  [[ $GPU_CLOCK =~ ^[0-9]+$ ]] || die "DSGB10_GPU_CLOCK '$GPU_CLOCK' is not MHz"
-  [[ $IRQ_CPUS =~ ^[0-9,-]+$ ]] || die "DSGB10_IRQ_CPUS '$IRQ_CPUS' is not a CPU list"
+  [[ $YIELD_IDLE_S =~ ^[0-9]+$ && $HOLD_S =~ ^[0-9]+$ ]] || die "SPARK_TP4_YIELD_IDLE_S and SPARK_TP4_HOLD_S are seconds"
+  [[ $KEEP_GIB =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "SPARK_TP4_KEEP_GIB '$KEEP_GIB' is not GiB"
+  [[ $LOCK_CLOCKS =~ ^[01]$ && $TUNE_IRQS =~ ^[01]$ ]] || die "SPARK_TP4_LOCK_CLOCKS and SPARK_TP4_TUNE_IRQS are 0 or 1"
+  [[ $GPU_CLOCK =~ ^[0-9]+$ ]] || die "SPARK_TP4_GPU_CLOCK '$GPU_CLOCK' is not MHz"
+  [[ $IRQ_CPUS =~ ^[0-9,-]+$ ]] || die "SPARK_TP4_IRQ_CPUS '$IRQ_CPUS' is not a CPU list"
   if [ "$MOCK" = 1 ]; then  # a test instance must share nothing with the service
-    [ "$H" != "$(fleet_local "$FLEET_SERVICE_DIR")" ] || die "a mock instance needs its own DSGB10_HOME"
+    [ "$H" != "$(fleet_local "$FLEET_SERVICE_DIR")" ] || die "a mock instance needs its own SPARK_TP4_HOME"
     [ "$LOCK" != "$FLEET_LOCK" ] || die "a mock instance needs its own RING_LOCK"
   else
     [ -x "$BIN" ] || die "no engine binary $BIN (cmake --build engine/build)"
@@ -167,7 +167,7 @@ rotate_live() {  # file: rotate a log that a running process appends to, once it
 reap() {  # shell text: wait up to $1 s for the ranks to exit by themselves, then pkill, 10 s more, then kill -9
   echo "for i in \$(seq $((2 * $1))); do pgrep -x $NAME > /dev/null || exit 0; sleep 0.5; done; pkill -x $NAME; for i in \$(seq 20); do pgrep -x $NAME > /dev/null || exit 0; sleep 0.5; done; pkill -9 -x $NAME"
 }
-reap_all() {  # seconds: every box's ranks (only with the ring lock: then every dsgb10_rank is ours)
+reap_all() {  # seconds: every box's ranks (only with the ring lock: then every spark-tp4-rank is ours)
   local ps=() w
   [ "$MOCK" = 1 ] && return 0
   bash -c "$(reap "$1")" &
@@ -181,13 +181,13 @@ reap_all() {  # seconds: every box's ranks (only with the ring lock: then every 
 
 freeze() {  # the binaries as they are now, here, and the fleet file beside the engine (the workers'
   if [ "$MOCK" = 1 ]; then  # copies: freeze_boxes)
-    mkdir -p "$H/bin" && cp "$FBIN" "$H/bin/dsfront.new" && mv -f "$H/bin/dsfront.new" "$H/bin/dsfront"
+    mkdir -p "$H/bin" && cp "$FBIN" "$H/bin/spark-tp4-front.new" && mv -f "$H/bin/spark-tp4-front.new" "$H/bin/spark-tp4-front"
     return
   fi
   mkdir -p "$H/bin" &&
     cp "$BIN" "$H/bin/$NAME.new" && mv -f "$H/bin/$NAME.new" "$H/bin/$NAME" &&
     cp "$FLEET" "$H/bin/fleet.conf.new" && mv -f "$H/bin/fleet.conf.new" "$H/bin/fleet.conf" &&
-    cp "$FBIN" "$H/bin/dsfront.new" && mv -f "$H/bin/dsfront.new" "$H/bin/dsfront" &&
+    cp "$FBIN" "$H/bin/spark-tp4-front.new" && mv -f "$H/bin/spark-tp4-front.new" "$H/bin/spark-tp4-front" &&
     local evict="$SRC/engine/server/tools/evict_cache.py"
     [ -f "$evict" ] || evict="$(dirname "$SELF")/tools/evict_cache.py"
     [ -f "$evict" ] || evict="$(dirname "$SELF")/../tools/evict_cache.py"
@@ -284,13 +284,13 @@ tune_all_nodes() {  # cold_mem (1 on start_engine after reap_all)
 
 start_engine() {  # strays out, the model files' page cache dropped, memory checked; ranks 1-3, then rank 0
   local ps=() w r a low= mute= old
-  if [ "$MOCK" = 1 ]; then  # dsfront's mock engine in place of the four ranks
+  if [ "$MOCK" = 1 ]; then  # spark-tp4-front's mock engine in place of the four ranks
     rotate "$LOGS/rank.0.log"
     rm -f "$SOCK"
-    "$H/bin/dsfront" mock-engine --socket "$SOCK" $EARGS >> "$LOGS/rank.0.log" 2>&1 < /dev/null 6>&- 8>&- 9>&- &
+    "$H/bin/spark-tp4-front" mock-engine --socket "$SOCK" $EARGS >> "$LOGS/rank.0.log" 2>&1 < /dev/null 6>&- 8>&- 9>&- &
     R0=$! R0_T=$(date +%s) READY=0 KILL_AT=0
     echo "$R0" > "$RUN/rank0.pid"
-    log "engine started: the mock, pid $R0, dsfront mock-engine $EARGS"
+    log "engine started: the mock, pid $R0, spark-tp4-front mock-engine $EARGS"
     return 0
   fi
   reap_all 0
@@ -356,7 +356,7 @@ start_engine() {  # strays out, the model files' page cache dropped, memory chec
   log "engine started: rank 0 pid $R0, $H/bin/$NAME $ARGS"
 }
 
-stop_engine() {  # rank 0 first: on SIGTERM a server ends the request in flight, keeps the sessions (DSGB10_KEEP_GIB) and stops ranks 1-3 (kCmdStop)
+stop_engine() {  # rank 0 first: on SIGTERM a server ends the request in flight, keeps the sessions (SPARK_TP4_KEEP_GIB) and stops ranks 1-3 (kCmdStop)
   local i
   if [ -n "$R0" ] && kill -0 "$R0" 2> /dev/null; then
     kill -TERM "$R0"
@@ -377,7 +377,7 @@ stop_engine() {  # rank 0 first: on SIGTERM a server ends the request in flight,
 
 start_front() {
   rotate "$LOGS/front.log"
-  "$H/bin/dsfront" serve $(addrs | sed "s|.*|--listen &:$PORT|") --engine-socket "$SOCK" $( [ "$KEY" != "none" ] && printf -- "--api-key-file %s" "$KEY" ) \
+  "$H/bin/spark-tp4-front" serve $(addrs | sed "s|.*|--listen &:$PORT|") --engine-socket "$SOCK" $( [ "$KEY" != "none" ] && printf -- "--api-key-file %s" "$KEY" ) \
     --admin-socket "$ADMIN" --hold-s "$HOLD_S" --table-file "$RUN/front.table" $FARGS >> "$LOGS/front.log" 2>&1 < /dev/null 6>&- 8>&- 9>&- &
   FE=$! FE_T=$(date +%s)
   echo "$FE" > "$RUN/front.pid"
@@ -399,10 +399,10 @@ stop_front() {
   rm -f "$RUN/front.pid"
 }
 
-# Lending the ring (docs/engine.md, "Borrowing the ring"): to a job that waits for it, once dsfront
-# has had no request for YIELD_IDLE_S; dsfront holds requests meanwhile, and the ring comes back when
+# Lending the ring (docs/engine.md, "Borrowing the ring"): to a job that waits for it, once spark-tp4-front
+# has had no request for YIELD_IDLE_S; spark-tp4-front holds requests meanwhile, and the ring comes back when
 # the job is done, before any other job if requests wait.
-admin() { "$H/bin/dsfront" admin --socket "$ADMIN" "$@" 2> /dev/null; }
+admin() { "$H/bin/spark-tp4-front" admin --socket "$ADMIN" "$@" 2> /dev/null; }
 wants() {  # [held]: the jobs waiting for the ring, a line each (held: drivers' held wants too, ringlock.sh);
   local f   # a stale want (its job gone: its lock free) goes
   for f in "$RING_WANTS"/*; do
@@ -415,7 +415,7 @@ wants() {  # [held]: the jobs waiting for the ring, a line each (held: drivers' 
   done
 }
 own() { echo "$(date '+%F %T') pid $$ service: service.sh, front-end $(urls)${NOTE:+ ($NOTE)}" > "$OWNERF"; }
-lend() {  # jobs: dsfront holds requests (its hold succeeded); the engine stops and the ring lock goes
+lend() {  # jobs: spark-tp4-front holds requests (its hold succeeded); the engine stops and the ring lock goes
   log "lending the ring: no request for $YIELD_IDLE_S s; waiting for it: $(paste -sd'|' <<< "$1")"
   state lending "stopping the engine for a ring job"
   stop_engine
@@ -423,7 +423,7 @@ lend() {  # jobs: dsfront holds requests (its hold succeeded); the engine stops 
   LENT=1 LENT_T=$(date +%s) RECLAIMING=0
   state lent "to a ring job since $(date +%T); requests wait at the front-end, up to $HOLD_S s each"
 }
-retake() {  # the ring lock is ours again: dsfront lets requests through once the engine is back
+retake() {  # the ring lock is ours again: spark-tp4-front lets requests through once the engine is back
   local why="the job is done"
   if [ "$RECLAIMING" = 1 ]; then
     why="the job is done; requests wait"
@@ -437,7 +437,7 @@ retake() {  # the ring lock is ours again: dsfront lets requests through once th
     log "the ring is back after $(($(date +%s) - LENT_T)) s ($why)"
   fi
   FIRST=0
-  admin release > /dev/null || log "dsfront's admin socket did not answer: it is released again in a minute"
+  admin release > /dev/null || log "spark-tp4-front's admin socket did not answer: it is released again in a minute"
 }
 
 FAILS=() RESTARTS=0
@@ -474,7 +474,7 @@ supervise() {
     exit 1
   fi
   R0= FE= READY=0 READY_T=0 KILL_AT=0 R0_T=0 FE_T=0 LENT=0 LENT_T=0 RECLAIMING=0 FIRST=0 SERVED=0
-  # The front-end first: until the engine is up, it holds requests (DSGB10_HOLD_S each). A job that
+  # The front-end first: until the engine is up, it holds requests (SPARK_TP4_HOLD_S each). A job that
   # holds the ring keeps it as during a lend, with no bound on the wait: a request that waits takes it
   # back (the job is preempted unless PREEMPT=0); with none, the engine starts once no job waits.
   exec 9>> "$LOCK"
@@ -535,7 +535,7 @@ supervise() {
       seen=$jobs
     else
       g=$(admin status)
-      # waiting at the start: dsfront says the ring is lent (/health, a waiting stream's comment)
+      # waiting at the start: spark-tp4-front says the ring is lent (/health, a waiting stream's comment)
       [ "$FIRST" = 1 ] && [[ $g == "held 0 "* ]] && admin hold 0 > /dev/null
       n=$(sed -n 's/.* waiting \([0-9]*\) .*/\1/p' <<< "$g")
       if [ "${n:-0}" -gt 0 ] && [ "$RECLAIMING" = 0 ] && flock -n 6; then
@@ -618,7 +618,7 @@ supervise() {
       rotate_live "$LOGS/rank.0.log"
       rotate_live "$LOGS/front.log"
       rotate_live "$LOGS/service.log"
-      # a release that did not arrive (dsfront restarted, or its socket did not answer) must not hold
+      # a release that did not arrive (spark-tp4-front restarted, or its socket did not answer) must not hold
       # requests while the ring is ours
       [ "$LENT" = 0 ] && [ -n "$FE" ] && admin release > /dev/null
     fi
@@ -672,7 +672,7 @@ cmd_start() {
     esac
   done
   if [ "$(cut -d' ' -f1 "$RUN/state" 2> /dev/null)" = waiting ]; then
-    echo "service.sh: still waiting for the ring after ${START_WAIT:-900} s; dsfront holds requests, and the engine starts once the ring is free (service.sh status)"
+    echo "service.sh: still waiting for the ring after ${START_WAIT:-900} s; spark-tp4-front holds requests, and the engine starts once the ring is free (service.sh status)"
   else
     echo "service.sh: not serving after ${START_WAIT:-900} s; it goes on trying (service.sh status)"
   fi
@@ -704,10 +704,10 @@ cmd_stop() {
     exec 9>> "$LOCK"
     if flock -n 9; then
       p=$(cat "$RUN/front.pid" 2> /dev/null)
-      [ -n "$p" ] && [ "$(cat "/proc/$p/comm" 2> /dev/null)" = dsfront ] && kill -TERM "$p"
+      [ -n "$p" ] && [ "$(cat "/proc/$p/comm" 2> /dev/null)" = spark-tp4-front ] && kill -TERM "$p"
       p=$(cat "$RUN/rank0.pid" 2> /dev/null)
       if [ "$MOCK" = 1 ]; then
-        [ -n "$p" ] && [ "$(cat "/proc/$p/comm" 2> /dev/null)" = dsfront ] && kill -TERM "$p"
+        [ -n "$p" ] && [ "$(cat "/proc/$p/comm" 2> /dev/null)" = spark-tp4-front ] && kill -TERM "$p"
       elif [ -n "$p" ]; then
         pkill -x $NAME
       fi
@@ -725,7 +725,7 @@ cmd_stop() {
   echo "service.sh: not running"
 }
 
-# The kept sessions (the engine's files on every box, rank 0's histories) and dsfront's saved table:
+# The kept sessions (the engine's files on every box, rank 0's histories) and spark-tp4-front's saved table:
 # what conversations left on disk, removed. Not while the service runs, which would write them again.
 cmd_forget() {
   local p f d dd r left=0 n
@@ -762,7 +762,7 @@ cmd_forget() {
     echo "service.sh: $left kept files are left (a box unreachable?): run forget again" >&2
     return 1
   fi
-  echo "service.sh: forgotten: the kept sessions on every box and dsfront's saved table"
+  echo "service.sh: forgotten: the kept sessions on every box and spark-tp4-front's saved table"
 }
 
 cmd_status() {

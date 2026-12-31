@@ -42,7 +42,7 @@ add_executable(wave6j_w73_decode_test tests/wave6j_w73_decode_test.cu)
 target_link_libraries(wave6j_w73_decode_test dsk_kernels)
 
 add_executable(wave6k_w73_prefill_test tests/wave6k_w73_prefill_test.cu)
-target_link_libraries(wave6k_w73_prefill_test dsk_kernels dsgb10_comm cuda)
+target_link_libraries(wave6k_w73_prefill_test dsk_kernels spark_tp4_comm cuda)
 
 add_executable(wave6_idx_prune1_soundness_test tests/wave6_idx_prune1_soundness_test.cu)
 target_link_libraries(wave6_idx_prune1_soundness_test dsk_kernels dsattn cuda)

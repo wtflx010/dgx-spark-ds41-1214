@@ -20,7 +20,7 @@ constexpr size_t kSpecEndBytes = (size_t)dspark::kBlocks * attn::kRing * kSpecSl
 
 class RingComm;
 
-// Wave 5 Track C (DSGB10_WIDE_PINGPONG=1, DSGB10_WIDE_PINGPONG_MIN=64):
+// Wave 5 Track C (SPARK_TP4_WIDE_PINGPONG=1, SPARK_TP4_WIDE_PINGPONG_MIN=64):
 // Dual micro-batch compute/comm ping-pong scheduler on two priority CUDA streams with event handshakes.
 // Splits wide rows R >= min into micro-batch A (R/2) and micro-batch B (R - R/2) so micro-batch A's
 // RoCEv2 collective overlaps behind micro-batch B's local MoE/MLA/projection compute, while keeping
@@ -97,7 +97,7 @@ struct Spec {
   std::vector<void*> whole;      // the drafter's mHC projections and router rows (gathered at bind), FP8 head
   float2* rope = nullptr;        // RoPE without YaRN, max_ctx + 8 positions (drafts run 5 past the anchor)
   uint16_t* mh = nullptr;        // main_hidden [kMaxRows][15360] of a spec step's rows
-  uint16_t* mhd = nullptr;       // stack4 (DSGB10_MH_DUMP): pinned [kOutSlots][kMaxSessRows][15360], the steps' rows of mh
+  uint16_t* mhd = nullptr;       // stack4 (SPARK_TP4_MH_DUMP): pinned [kOutSlots][kMaxSessRows][15360], the steps' rows of mh
   ops::SpecState* ss = nullptr;  // device [kMaxSess]: [0] the one-session step's; a batch step's entry k's is [k]
   // a spec step per context bucket: spec_in, a switch over the row count (body R - 1: R rows), then the
   // sampling with the verdicts, accept, draft and spec_next
@@ -111,7 +111,7 @@ struct Spec {
   // dspark::kBatchEnts), one gate kernel over the entries, and the publication. The one-session graphs
   // above never run any of it.
   std::map<int, cudaGraphExec_t> bgraphs;
-  // copy drafts (DSGB10_EXACT_SOLO): the graph of verify steps that carry a copy window (spec.cu spec_batch_graph)
+  // copy drafts (SPARK_TP4_EXACT_SOLO): the graph of verify steps that carry a copy window (spec.cu spec_batch_graph)
   std::map<int, cudaGraphExec_t> cgraphs;
   size_t cnodes = 0;     // in the last copy graph's bodies
   int bents = 0;         // entries a batch step takes at most: min(kMaxSess, Options::slots)
@@ -122,7 +122,7 @@ struct Spec {
   int* bent = nullptr;   // device [kMaxSess]: the entries on, in order (spec_batch_passes)
   int* pstab = nullptr;  // device [kMaxSess][ops::kDrafts]: the passes' slot tables, by the entries on
   unsigned* mism = nullptr;  // device: --bgraph-check's count of words a pass's drafts differ from draft()'s
-  // Copy drafts (DSGB10_COPY, ops.h CopyWin; the batch graph only, and only when on at its capture): an entry's
+  // Copy drafts (SPARK_TP4_COPY, ops.h CopyWin; the batch graph only, and only when on at its capture): an entry's
   // rows may then pass kSessTok, so its final rows go to the draft module's windows dspark::kMaxAcc at a time (acc:
   // each entry's accept under its if, its last kMaxAcc final rows; clp: the loop over the ones before them), and a
   // wide step keeps its ratio-2 projections (csave) to put the compressor carries' last 16 FINAL rows back
@@ -139,14 +139,14 @@ struct Spec {
   uint16_t* pf_mh = nullptr;
   int* pf_acc = nullptr;    // device [pf_groups][2]: count, pos0
   int* pf_acc_h = nullptr;  // pinned staging
-  // Wave 5 Track C: Async main_hidden overlap (DSGB10_DRAFT_ASYNC_MH=1) + Dual Micro-Batch Ping-Pong
+  // Wave 5 Track C: Async main_hidden overlap (SPARK_TP4_DRAFT_ASYNC_MH=1) + Dual Micro-Batch Ping-Pong
   cudaStream_t mh_st = nullptr;
   cudaEvent_t mh_ev_fork = nullptr, mh_ev_done = nullptr;
   bool mh_async_on = false;
   bool mh_async_armed = false;
   int mh_async_rows = 0;
   std::unique_ptr<WidePingPong> pingpong;
-  // Wave 5 Phase H: Live EcoSpec solo sibling tree execution state (allocated only when DSGB10_ECOSPEC=1).
+  // Wave 5 Phase H: Live EcoSpec solo sibling tree execution state (allocated only when SPARK_TP4_ECOSPEC=1).
   struct EcoKvPtrs {
     uint8_t* ring_kv[kLayers];
     uint8_t* ring_sc[kLayers];
@@ -193,13 +193,13 @@ struct Spec {
 void eco_verify_greedy_gpu(const ops::EcoTree* d_trees, const int32_t* d_target_argmax, ops::EcoVerifyOut* d_out,
                            int n_trees, cudaStream_t st);
 
-// Wave 5 Phase H: Live EcoSpec solo lifecycle (called by cmd.cpp spec_loop when DSGB10_ECOSPEC=1).
+// Wave 5 Phase H: Live EcoSpec solo lifecycle (called by cmd.cpp spec_loop when SPARK_TP4_ECOSPEC=1).
 bool eco_begin_solo(Model& m, int primary_slot, int shadow_slot, int pos0);
 void eco_end_solo(Model& m);
 bool eco_get_step_out(const Model& m, uint64_t step, ops::EcoStepPlan* next_plan, ops::EcoStepPlan* cur_resolved);
 void eco_sync_shadow_hist(Model& m, int primary_slot, int shadow_slot, int upto_pos);
 
-// Wave 5 Phase H: Solo Jump-Forward lossless draft override (works even when DSGB10_COPY=0!).
+// Wave 5 Phase H: Solo Jump-Forward lossless draft override (works even when SPARK_TP4_COPY=0!).
 void jf_set_solo_override(Model& m, int32_t pos0, int32_t anchor_tok, const int32_t* drafts, int n_drafts);
 void jf_clear_solo_override(Model& m);
 

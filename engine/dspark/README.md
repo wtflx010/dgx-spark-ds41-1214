@@ -12,13 +12,13 @@ rank at TP=4. This is the runner's part of a step. The module takes the newly ac
 | tests/bench_dspark.cu | one rank's pass as a CUDA graph with stand-in collectives |
 
 ```
-OUT=/data/dsgb10 golden/run_ref.sh py /work/engine/dspark/ref/dspark_ref.py --golden /out/golden/prose --out-dir /out/dspark/prose
-engine/build/dspark/dspark_tests   # --ref /data/dsgb10/dspark/prose --golden /data/dsgb10/golden/prose --rank0 … --wdir …
+OUT=/data/spark_tp4 golden/run_ref.sh py /work/engine/dspark/ref/dspark_ref.py --golden /out/golden/prose --out-dir /out/dspark/prose
+engine/build/dspark/dspark_tests   # --ref /data/spark_tp4/dspark/prose --golden /data/spark_tp4/golden/prose --rank0 … --wdir …
 engine/build/dspark/bench_dspark
 ```
 
 The test reads ranks 1–3 from small files cut with `dsw_convert --only mtp.` and `--only head.weight`
-(`/data/dsgb10/dspark/w/`). Rank 0 is a subset of `rank0.dsw`. About 11 GB in all.
+(`/data/spark_tp4/dspark/w/`). Rank 0 is a subset of `rank0.dsw`. About 11 GB in all.
 
 ## How model.py drives the draft
 

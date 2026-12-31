@@ -6,8 +6,8 @@ set -euo pipefail
 #   ./scripts/run_tests.sh [http://127.0.0.1:8888]
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-LIVE_URL="${1:-${DSGB10_URL:-}}"
-KEY_FILE="${DSGB10_KEY_FILE:-$HOME/dsgb10/api-key}"
+LIVE_URL="${1:-${SPARK_TP4_URL:-}}"
+KEY_FILE="${SPARK_TP4_KEY_FILE:-$HOME/spark_tp4/api-key}"
 
 echo "=== [1/2] Running Rust frontend unit tests ==="
 if command -v cargo >/dev/null 2>&1; then
@@ -22,7 +22,7 @@ if [ -n "$LIVE_URL" ]; then
   echo "=== [2/2] Running live API smoke test against $LIVE_URL ==="
   python3 "$ROOT/tools/api_smoke_test.py" "$LIVE_URL" --key-file "$KEY_FILE"
 else
-  echo "=== [2/2] Live smoke test skipped (pass a URL or set DSGB10_URL) ==="
+  echo "=== [2/2] Live smoke test skipped (pass a URL or set SPARK_TP4_URL) ==="
 fi
 
 echo "=== ALL REQUESTED TEST SUITES PASSED ==="

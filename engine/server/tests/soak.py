@@ -11,8 +11,8 @@ server.jsonl (rank 0's and the front-end's per-request lines and the store's evi
 they are read), memory.jsonl (each rank's MemAvailable, resident set and GPU memory every --sample-s).
 The summary (per --window-min window, then the pass criteria) is printed at the end and by --report.
 
-  python3 engine/server/tests/soak.py --url http://127.0.0.1:18893 --key-file ~/dsgb10-data/dev-api-key \\
-      --minutes 60 --out DIR [--clients 3] [--seed 1] [--logs ~/dsgb10/service/logs]
+  python3 engine/server/tests/soak.py --url http://127.0.0.1:18893 --key-file ~/spark_tp4-data/dev-api-key \\
+      --minutes 60 --out DIR [--clients 3] [--seed 1] [--logs ~/spark_tp4/service/logs]
   python3 engine/server/tests/soak.py --report DIR
 
 Pass: no errors (every response well formed: status 200, every event JSON, one finish reason, [DONE],
@@ -783,7 +783,7 @@ libc = ctypes.CDLL(None, use_errno=True)
 class R(ctypes.Structure): _fields_ = [("off", ctypes.c_uint64), ("len", ctypes.c_uint64)]
 class C(ctypes.Structure): _fields_ = [(n, ctypes.c_uint64) for n in ("cache", "dirty", "wb", "ev", "rev")]
 tot = 0
-for p in glob.glob("/data/dsgb10/spill/*.spill") + glob.glob(os.path.expanduser("~/dsgb10/spill/*.spill")):
+for p in glob.glob("/data/spark_tp4/spill/*.spill") + glob.glob(os.path.expanduser("~/spark_tp4/spill/*.spill")):
     try:
         fd = os.open(p, os.O_RDONLY)
     except OSError:
@@ -795,7 +795,7 @@ for p in glob.glob("/data/dsgb10/spill/*.spill") + glob.glob(os.path.expanduser(
 print(tot)
 """).decode()
 RE_FE = re.compile(r"req (\d+) session (\d+): prompt (\d+) \(cached (\d+)\), completion (\d+), (\w+); ttft ([\d.]+) s, ([\d.]+) tok/s")
-# dsfront's session table (frontend/src/server.rs: SessionTable::new(256, 16 << 20)), and what a token
+# spark-tp4-front's session table (frontend/src/server.rs: SessionTable::new(256, 16 << 20)), and what a token
 # it holds may cost: its id (4 bytes), its text's end (8) and its text (about 4), with the vectors'
 # spare capacity up to as much again
 TABLE_SESSIONS, TABLE_TOKENS, TABLE_BYTES = 256, 16 << 20, 32
@@ -888,12 +888,12 @@ class Monitor:
         # the Engram row cache is an anonymous mapping of --engram-cache-mib that fills as rows are first
         # read: its resident part is counted apart from the rest of the rank's resident set
         kb = self.a.engram_cache_mib * 1024
-        cmd = ("ps -o pid=,rss= -C dsgb10_rank; echo --; nvidia-smi --query-compute-apps=pid,used_memory "
+        cmd = ("ps -o pid=,rss= -C spark-tp4-rank; echo --; nvidia-smi --query-compute-apps=pid,used_memory "
                "--format=csv,noheader,nounits; echo --; awk '/^MemAvailable:/ {print $2}' /proc/meminfo; echo --; "
-               "for p in $(pgrep -x dsgb10_rank); do awk '/^Size:/ {sz=$2} /^Rss:/ {if (sz==" + str(kb) +
+               "for p in $(pgrep -x spark-tp4-rank); do awk '/^Size:/ {sz=$2} /^Rss:/ {if (sz==" + str(kb) +
                ") c+=$2} END {print c+0}' /proc/$p/smaps; done; echo --; "
                # pinned host memory (cudaHostAlloc: shared mappings of /dev/zero), the disk tier's staging among it
-               "for p in $(pgrep -x dsgb10_rank); do awk '/^[0-9a-f]+-[0-9a-f]+ / {z = ($2 ~ /s/ && /\\/dev\\/zero/)} "
+               "for p in $(pgrep -x spark-tp4-rank); do awk '/^[0-9a-f]+-[0-9a-f]+ / {z = ($2 ~ /s/ && /\\/dev\\/zero/)} "
                "/^Rss:/ {if (z) c+=$2} END {print c+0}' /proc/$p/smaps; done; echo --; "
                "python3 -c \"$(echo " + CACHESTAT + " | base64 -d)\"; echo --; "
                "awk '/^(Dirty|Writeback):/ {s+=$2} END {print s+0}' /proc/meminfo")
@@ -921,7 +921,7 @@ class Monitor:
         """The front-end's resident set (MiB), by the service's pid file; None without one."""
         try:
             pid = open(os.path.expanduser(self.a.front_pid_file)).read().split()[0]
-            if open(f"/proc/{pid}/comm").read().strip() != "dsfront":
+            if open(f"/proc/{pid}/comm").read().strip() != "spark-tp4-front":
                 return None
             for line in open(f"/proc/{pid}/status"):
                 if line.startswith("VmRSS:"):
@@ -1246,15 +1246,15 @@ def disk_report(req, srv, mem, eng, t0, w, nwin):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:18893")
-    ap.add_argument("--key-file", default="~/dsgb10-data/dev-api-key")
+    ap.add_argument("--key-file", default="~/spark_tp4-data/dev-api-key")
     ap.add_argument("--minutes", type=float, default=60)
     ap.add_argument("--out", default=None)
     ap.add_argument("--clients", type=int, default=3)
     ap.add_argument("--active", type=int, default=6, help="ordinary sessions in play at once")
     ap.add_argument("--long", type=int, default=3, help="sessions grown to ~150k tokens")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--logs", default="~/dsgb10/service/logs")
-    ap.add_argument("--front-pid-file", default="~/dsgb10/service/run/front.pid", help="to sample the front-end's memory")
+    ap.add_argument("--logs", default="~/spark_tp4/service/logs")
+    ap.add_argument("--front-pid-file", default="~/spark_tp4/service/run/front.pid", help="to sample the front-end's memory")
     ap.add_argument("--sample-s", type=float, default=30)
     ap.add_argument("--window-min", type=float, default=5)
     ap.add_argument("--engram-cache-mib", type=int, default=4096, help="the server's, to tell its row cache in the resident set")

@@ -1,13 +1,13 @@
 #!/bin/bash
-# The prefill MoE and mHC boundary knobs (DSGB10_MOE_TUNE) on rank 0's GPU, ~7 min: the bit tests (test_kernels
+# The prefill MoE and mHC boundary knobs (SPARK_TP4_MOE_TUNE) on rank 0's GPU, ~7 min: the bit tests (test_kernels
 # p_moe, test_pattn mhc), bench_kernels moereal on real routes (the down kernel's column groups at rings 3 and
 # 9; up's prefetch and the tile order), bench_pattn's boundary table, then pick.py's tuning:
 #   moe_sweep.sh OUTDIR KBUILD          KBUILD: a build's kernels directory (engine/build/kernels)
-# Out, in OUTDIR: tk.log, tp.log, bk_d3.log, bk_d9.log, bk_ut.log, bp_mhcr.log, tune.txt (the DSGB10_MOE_TUNE
+# Out, in OUTDIR: tk.log, tp.log, bk_d3.log, bk_d9.log, bk_ut.log, bp_mhcr.log, tune.txt (the SPARK_TP4_MOE_TUNE
 # line), pick.log (why). A GPU job: run it under ring.sh, e.g. as a part of ringparts.sh; a preempted run
 # skips the steps it finished (steps.sh). Then check the tune's bits on the ring (run_hash.sh with
-# SETENV=DSGB10_MOE_TUNE=...) and its turns against the defaults (serve_turns.sh, turns_cmp.py).
-# Env: ROUTES (dumped routes, /data/dsgb10/kernels/routes/long).
+# SETENV=SPARK_TP4_MOE_TUNE=...) and its turns against the defaults (serve_turns.sh, turns_cmp.py).
+# Env: ROUTES (dumped routes, /data/spark_tp4/kernels/routes/long).
 set -u
 [ $# = 2 ] || {
   sed -n '2,10p' "$0" >&2
@@ -18,7 +18,7 @@ X=$(realpath "$2")
 T=$(cd "$(dirname "$0")" && pwd)
 STEPS_DIR=$OUT
 . "$T/steps.sh"
-ROUTES=${ROUTES:-/data/dsgb10/kernels/routes/long}
+ROUTES=${ROUTES:-/data/spark_tp4/kernels/routes/long}
 bk() {  # bk NAME VAR=value...: bench_kernels moereal on the routes, at the turn sizes
   local name=$1
   shift

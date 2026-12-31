@@ -1,6 +1,6 @@
 // Wave 5 Track L Standalone Verification & GB10 Silicon Micro-Benchmark Suite:
 //   1. Wide Fused Bulk AllReduce + mHC + RMSNorm(5120) + optional H_32 + MXFP8 Quant
-//      (DSGB10_FUSED_AR_MHC_WIDE=1):
+//      (SPARK_TP4_FUSED_AR_MHC_WIDE=1):
 //      - 0-bit diff vs unfused allreduce_bulk_hc + rmsnorm_5120_had_quant across
 //        R = {16, 32, 64, 128, 256, 512, 896}, f32/bf16_wire modes, had = {false, true},
 //        in-place (stream == res), optional sub/yraw/y_norm outputs, and chunked loopback (cap = 1 MiB).

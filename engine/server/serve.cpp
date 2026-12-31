@@ -128,18 +128,18 @@ double unix_now() { return std::chrono::duration<double>(std::chrono::system_clo
 // P/D coexistence: live-reloadable prefill yield policy (rank 0 only; never in kRunEnv).
 void read_live_pd_yield(int& y_chunk, int& y_steps, int& y_admit) {
   static const int env_chunk = [] {
-    const char* e = std::getenv("DSGB10_PF_YIELD_CHUNK");
+    const char* e = std::getenv("SPARK_TP4_PF_YIELD_CHUNK");
     return e ? std::max(0, std::atoi(e)) : 0;
   }();
   static const int env_steps = [] {
-    const char* e = std::getenv("DSGB10_PF_YIELD_STEPS");
+    const char* e = std::getenv("SPARK_TP4_PF_YIELD_STEPS");
     return e ? std::clamp(std::atoi(e), 1, 64) : 2;
   }();
   static const int env_admit = [] {
-    const char* e = std::getenv("DSGB10_PF_YIELD_ADMIT_MAX_TOK");
+    const char* e = std::getenv("SPARK_TP4_PF_YIELD_ADMIT_MAX_TOK");
     return e ? std::clamp(std::atoi(e), 0, 4096) : 0;
   }();
-  static const char* pf_path = std::getenv("DSGB10_PD_POLICY_FILE");
+  static const char* pf_path = std::getenv("SPARK_TP4_PD_POLICY_FILE");
   static double last_chk = 0.0;
   static time_t last_mt_sec = 0;
   static long last_mt_nsec = -1;
@@ -245,7 +245,7 @@ void read_live_pd_yield(int& y_chunk, int& y_steps, int& y_admit) {
 // A cancelled mid-prefill request keeps its computed prefix state in its session when it computed at least this many tokens.
 int cancel_keep_min_tok() {
   static const int v = [] {
-    const char* e = std::getenv("DSGB10_CANCEL_KEEP_MIN_TOK");
+    const char* e = std::getenv("SPARK_TP4_CANCEL_KEEP_MIN_TOK");
     return e ? std::max(0, std::atoi(e)) : 16384;
   }();
   return v;
@@ -679,12 +679,12 @@ struct Session {
   std::vector<int> enc_snaps;
   std::vector<fe::ImageSpan> img_spans;  // Wave 11E: image spans in hist for collision-free vision prefix reuse
   double t_used = 0;  // unix time of its last request (kept sessions age out by it)
-  // WARM (DSGB10_REUSE_EXACT): positions [0, pf) of the history hold what the prefill path computed (a cold
+  // WARM (SPARK_TP4_REUSE_EXACT): positions [0, pf) of the history hold what the prefill path computed (a cold
   // prefill's bits); from pf on they are the decode step's (generated tokens, a step of prompt rows)
   int pf = 0;
 };
 
-// WARM: DSGB10_REUSE_EXACT=L (default 0: as before).
+// WARM: SPARK_TP4_REUSE_EXACT=L (default 0: as before).
 //   1: a prompt's short remainder (at most --small-rows positions after the restart point) runs through the prefill
 //      path, not as a decode step. The step and the prefill sum in different orders, so the step's rerun of a
 //      prefilled position left a state that is not the cold prefill's: the same request again (its whole prompt
@@ -696,15 +696,15 @@ struct Session {
 // A time-sliced request's resume keeps the step (it reruns a position the step computed).
 int reuse_exact() {
   static const int v = [] {
-    const char* e = getenv("DSGB10_REUSE_EXACT");
+    const char* e = getenv("SPARK_TP4_REUSE_EXACT");
     const int x = e ? atoi(e) : 0;
-    if (x) std::printf("serve: DSGB10_REUSE_EXACT=%d\n", x);
+    if (x) std::printf("serve: SPARK_TP4_REUSE_EXACT=%d\n", x);
     return x;
   }();
   return v;
 }
 
-// DSGB10_END_EARLY=1 (default 0: as before). A request that ends while others of its run go on (its stop id, its
+// SPARK_TP4_END_EARLY=1 (default 0: as before). A request that ends while others of its run go on (its stop id, its
 // max_new_tokens, or its cancel seen) gets its DONE at that token, not when the run returns: its client's stream closes
 // at once. Its session stays in flight until the run returns (finish() does the rest, unchanged), and from then on the
 // next request that arrives pauses the run as an arrival does when a slot is free: the run returns, the ended requests'
@@ -712,9 +712,9 @@ int reuse_exact() {
 // the time of the DONE does.
 bool end_early() {
   static const bool v = [] {
-    const char* e = getenv("DSGB10_END_EARLY");
+    const char* e = getenv("SPARK_TP4_END_EARLY");
     const bool x = e && atoi(e) > 0;
-    if (x) std::printf("serve: DSGB10_END_EARLY=1: a request's DONE goes out at the step where it ends\n");
+    if (x) std::printf("serve: SPARK_TP4_END_EARLY=1: a request's DONE goes out at the step where it ends\n");
     return x;
   }();
   return v;
@@ -731,24 +731,24 @@ struct BatchPrefillOpts {
 const BatchPrefillOpts& batch_prefill_opts() {
   static const BatchPrefillOpts o = [] {
     BatchPrefillOpts x;
-    if (const char* e = getenv("DSGB10_BATCH_PREFILL")) {
+    if (const char* e = getenv("SPARK_TP4_BATCH_PREFILL")) {
       std::sscanf(e, "%d,%d", &x.max_tok, &x.min_n);
       if (x.min_n < 2) x.min_n = 2;
       if (x.max_tok > 0)
-        std::printf("serve: DSGB10_BATCH_PREFILL=%d,%d (batch >=%d short prompts <=%d tok via kCmdBatchTf)\n",
+        std::printf("serve: SPARK_TP4_BATCH_PREFILL=%d,%d (batch >=%d short prompts <=%d tok via kCmdBatchTf)\n",
                     x.max_tok, x.min_n, x.min_n, x.max_tok);
     }
-    if (const char* e = getenv("DSGB10_BATCH_PREFILL_WAIT_MS"); e && *e) {
+    if (const char* e = getenv("SPARK_TP4_BATCH_PREFILL_WAIT_MS"); e && *e) {
       int a = 0, b = 0, c = 0;
       const int n = std::sscanf(e, "%d,%d,%d", &a, &b, &c);
       if (n == 3 && c > 0) x.wait_probe_ms = a, x.wait_gap_ms = b, x.wait_max_ms = c;
       else if (n >= 1 && a > 0) x.wait_probe_ms = std::min(8, a), x.wait_gap_ms = std::min(12, a), x.wait_max_ms = a;
     }
-    x.warm = !getenv("DSGB10_BATCH_PREFILL_WARM") || atoi(getenv("DSGB10_BATCH_PREFILL_WARM")) != 0;
-    x.packed = !getenv("DSGB10_BATCH_PREFILL_PACKED") || atoi(getenv("DSGB10_BATCH_PREFILL_PACKED")) != 0;
-    x.accept = !getenv("DSGB10_BATCH_PREFILL_ACCEPT") || atoi(getenv("DSGB10_BATCH_PREFILL_ACCEPT")) != 0;
-    if (const char* s = getenv("DSGB10_BATCH_PREFILL_MAXLEN")) x.max_len = std::max(128, std::min(4096, atoi(s)));
-    if (const char* s = getenv("DSGB10_BATCH_PREFILL_MINTOK")) x.min_tok = atoi(s);
+    x.warm = !getenv("SPARK_TP4_BATCH_PREFILL_WARM") || atoi(getenv("SPARK_TP4_BATCH_PREFILL_WARM")) != 0;
+    x.packed = !getenv("SPARK_TP4_BATCH_PREFILL_PACKED") || atoi(getenv("SPARK_TP4_BATCH_PREFILL_PACKED")) != 0;
+    x.accept = !getenv("SPARK_TP4_BATCH_PREFILL_ACCEPT") || atoi(getenv("SPARK_TP4_BATCH_PREFILL_ACCEPT")) != 0;
+    if (const char* s = getenv("SPARK_TP4_BATCH_PREFILL_MAXLEN")) x.max_len = std::max(128, std::min(4096, atoi(s)));
+    if (const char* s = getenv("SPARK_TP4_BATCH_PREFILL_MINTOK")) x.min_tok = atoi(s);
     return x;
   }();
   return o;
@@ -769,12 +769,12 @@ struct SrvHeader {
 
 constexpr int kReplay = 128;          // CED's flat/packed decoder replay
 inline bool ced_pyramid_on() {
-  static const bool v = std::getenv("DSGB10_CED_PYRAMID") && std::atoi(std::getenv("DSGB10_CED_PYRAMID")) != 0;
+  static const bool v = std::getenv("SPARK_TP4_CED_PYRAMID") && std::atoi(std::getenv("SPARK_TP4_CED_PYRAMID")) != 0;
   return v;
 }
 inline int ced_replay_pad_env() {
   static const int v = [] {
-    const char* e = std::getenv("DSGB10_CED_REPLAY_PAD");
+    const char* e = std::getenv("SPARK_TP4_CED_REPLAY_PAD");
     if (!e || !e[0]) return 0;
     const int x = std::max(0, std::atoi(e));
     return std::min(((x + 3) / 4) * 4, 512 - kReplay);
@@ -785,7 +785,7 @@ inline int ced_replay_n() { return ced_pyramid_on() ? 512 : (kReplay + ced_repla
 inline int ced_ring_valid_rows() { return ced_pyramid_on() ? 256 : (kReplay + ced_replay_pad_env()); }
 inline int ced_min_len() {
   static const int v = [] {
-    const char* e = std::getenv("DSGB10_CED_MIN_SKIP");
+    const char* e = std::getenv("SPARK_TP4_CED_MIN_SKIP");
     const int ms = (e && e[0]) ? std::max(0, std::atoi(e)) : 0;
     return std::max(ced_replay_n(), ms);
   }();
@@ -853,7 +853,7 @@ struct Flight {
   bool had_session = false;          // go() started with the session already held (in-place cancel sync)
   DecodeEnd de;                      // the slices' drafts, summed
   double spec_tok = 1, spec_ms = 0;  // the drafts' rate (SpecRate) from slice to slice
-  double t_done = 0;                 // DSGB10_END_EARLY: when its DONE went out inside its run (0: not yet), and its reason
+  double t_done = 0;                 // SPARK_TP4_END_EARLY: when its DONE went out inside its run (0: not yet), and its reason
   uint32_t why_done = 0;
   std::shared_ptr<std::atomic<uint32_t>> emitted_cnt = std::make_shared<std::atomic<uint32_t>>(0);
 };
@@ -1815,7 +1815,7 @@ class Server {
     std::vector<BatchEntry> e(N);
     std::vector<std::vector<int32_t>> toks(N);
     int total_tok = 0, n_warm = 0;
-    static const int force_ntop = getenv("DSGB10_FORCE_NTOP") ? atoi(getenv("DSGB10_FORCE_NTOP")) : 0;
+    static const int force_ntop = getenv("SPARK_TP4_FORCE_NTOP") ? atoi(getenv("SPARK_TP4_FORCE_NTOP")) : 0;
     static const bool copy_on = CopyKnobs::get().on && m_.spec_copy();
     static const bool delta_on = copy_on && CopyKnobs::get().delta;
 
@@ -2156,7 +2156,7 @@ class Server {
     }
     f.sp.temperature = h.temperature;
     f.sp.top_p = h.top_p;
-    // couple (DSGB10_GSAMPLE): the Gumbel-path bit rides in top_k (model.h); without the variable this is the old value
+    // couple (SPARK_TP4_GSAMPLE): the Gumbel-path bit rides in top_k (model.h); without the variable this is the old value
     // (a top-k of 2^30 or more keeps every token either way)
     f.sp.top_k = model::gsample_top_k((int32_t)std::min<uint32_t>(h.top_k, (1u << 29) - 1), h.temperature, h.top_p,
                                       (h.flags & fe::kFlagSeed) != 0);
@@ -2164,8 +2164,8 @@ class Server {
     f.sp.n_top = (h.flags & fe::kFlagLogprobs) ? (int32_t)std::min<uint32_t>(h.n_top_logprobs, model::ops::kTopLogprobs) : 0;
     // stack4: a request that wants logprobs keeps the full head (the certified head gives the argmax, not the partition sum)
     if ((h.flags & fe::kFlagLogprobs) && f.sp.n_top < 1) f.sp.n_top = 1;
-    {  // stack4 (DSGB10_FORCE_NTOP, measurement only): every request's rows carry their top logprobs in SampleOut (the step log)
-      static const int force_ntop = getenv("DSGB10_FORCE_NTOP") ? atoi(getenv("DSGB10_FORCE_NTOP")) : 0;
+    {  // stack4 (SPARK_TP4_FORCE_NTOP, measurement only): every request's rows carry their top logprobs in SampleOut (the step log)
+      static const int force_ntop = getenv("SPARK_TP4_FORCE_NTOP") ? atoi(getenv("SPARK_TP4_FORCE_NTOP")) : 0;
       if (force_ntop > 0) f.sp.n_top = std::min(force_ntop, (int)model::ops::kTopLogprobs);
     }
     f.sp.seed = (h.flags & fe::kFlagSeed) ? h.seed : rng_();
@@ -2338,7 +2338,7 @@ class Server {
       // copy drafts (server/copy.h): every rank's matcher reads the whole prompt, so it goes from position 0
       static const bool copy_on = CopyKnobs::get().on && m_.spec_copy();
       c.pos0 = copy_on ? 0 : std::max(0, q - 3);
-      // copy drafts (DSGB10_COPY_DELTA): every rank's history of the slot is this rank's (the same commands and steps); what
+      // copy drafts (SPARK_TP4_COPY_DELTA): every rank's history of the slot is this rank's (the same commands and steps); what
       // it holds of the prompt already is not sent again: from the first token that differs, at most q - 3 (the start
       // without copy drafts). A slot that held another sequence gets the whole prompt.
       static const bool delta_on = copy_on && CopyKnobs::get().delta;
@@ -2761,7 +2761,7 @@ class Server {
     return -1;
   }
   static bool serial_req_on() {
-    static const bool on = std::getenv("DSGB10_SERIAL_REQ") && std::atoi(std::getenv("DSGB10_SERIAL_REQ")) > 0;
+    static const bool on = std::getenv("SPARK_TP4_SERIAL_REQ") && std::atoi(std::getenv("SPARK_TP4_SERIAL_REQ")) > 0;
     return on;
   }
   bool serial_gated() const { return serial_req_on() && !flying_.empty(); }
@@ -3074,7 +3074,7 @@ class Server {
     uint64_t ctl[4] = {0, 0, 0, 0};
     std::vector<std::vector<int32_t>> samples(n);
     std::vector<char> cancel(n, 0);
-    // DSGB10_END_EARLY: the requests of this run whose DONE went out already (ended or cancelled). Their sessions stay
+    // SPARK_TP4_END_EARLY: the requests of this run whose DONE went out already (ended or cancelled). Their sessions stay
     // in flight until the run returns, so a request that arrives pauses the run for them as it does for a free slot.
     const bool early = end_early();
     const bool wait_adm = has_admissible_wait();
@@ -3224,7 +3224,7 @@ class Server {
   // requests held for the session go on.
   void finish(Flight& f, uint32_t why) {
     const fe::SubmitHeader& h = f.rq.h;
-    const double t_end = f.t_done > 0 ? f.t_done : now_s();  // DSGB10_END_EARLY: its DONE went out inside its run
+    const double t_end = f.t_done > 0 ? f.t_done : now_s();  // SPARK_TP4_END_EARLY: its DONE went out inside its run
     flying_.erase(h.session_id);
     const bool released = later_.erase(h.session_id) > 0;  // the front-end let it go meanwhile
     forget_evicted();
@@ -3244,7 +3244,7 @@ class Server {
       if (probe_q >= eff_min) {
         prefilled_kept = (uint32_t)probe_q;
       } else if (f.had_session) {
-        S = nullptr;  // in-place session with no reusable prefix: release so dsfront stays in sync
+        S = nullptr;  // in-place session with no reusable prefix: release so spark-tp4-front stays in sync
       }
     }
     if (f.t_done <= 0) done(f.rq, why, (uint32_t)f.q, (uint32_t)f.out.size(), f.t_start, f.t_first, "", prefilled_kept);
@@ -3362,20 +3362,20 @@ int serve(model::Model& m, comm::Ring& ring, Watchdog& wd, const ServeOptions& o
               o.min_avail_bytes / 1073741824.0, o.max_hist_bytes / 1048576.0);
   end_early();  // its line in the start log
   // Wave 5 Track C: log opt-in lossless speed hooks (Peer-RAM KV tier, CopySam repo seed, EcoSpec).
-  if (const char* pe = std::getenv("DSGB10_SPILL_PEER_RAM"); pe && std::atoi(pe) != 0) {
-    const int mib = std::getenv("DSGB10_SPILL_PEER_MIB") ? std::atoi(std::getenv("DSGB10_SPILL_PEER_MIB")) : 512;
-    const int wt = std::getenv("DSGB10_SPILL_PEER_WT") ? std::atoi(std::getenv("DSGB10_SPILL_PEER_WT")) : 0;
-    std::printf("serve: DSGB10_SPILL_PEER_RAM=1 (hot L2 Peer-RAM ring tier %d MiB/rank, %s, CRC32 verified)\n",
+  if (const char* pe = std::getenv("SPARK_TP4_SPILL_PEER_RAM"); pe && std::atoi(pe) != 0) {
+    const int mib = std::getenv("SPARK_TP4_SPILL_PEER_MIB") ? std::atoi(std::getenv("SPARK_TP4_SPILL_PEER_MIB")) : 512;
+    const int wt = std::getenv("SPARK_TP4_SPILL_PEER_WT") ? std::atoi(std::getenv("SPARK_TP4_SPILL_PEER_WT")) : 0;
+    std::printf("serve: SPARK_TP4_SPILL_PEER_RAM=1 (hot L2 Peer-RAM ring tier %d MiB/rank, %s, CRC32 verified)\n",
                 mib, wt ? "write-through" : "write-back");
   }
   if (CopyKnobs::get().on && CopyKnobs::get().repo_seed) {
     const CopyRepoSeed& rs = CopyRepoSeed::global();
-    std::printf("serve: DSGB10_COPY_REPO_SEED=1 (immutable shared repo SAM: %d tokens, hash=%016llx, zero cross-session leakage)\n",
+    std::printf("serve: SPARK_TP4_COPY_REPO_SEED=1 (immutable shared repo SAM: %d tokens, hash=%016llx, zero cross-session leakage)\n",
                 rs.size(), (unsigned long long)rs.content_hash());
   }
   if (dspark::EcoSpecCfg::get().on) {
     const auto& ec = dspark::EcoSpecCfg::get();
-    std::printf("serve: DSGB10_ECOSPEC=1 (live solo sibling tree max_sib=%d, traversal_verify=%d, min_p=%.3f, max_ms=%.3f)\n",
+    std::printf("serve: SPARK_TP4_ECOSPEC=1 (live solo sibling tree max_sib=%d, traversal_verify=%d, min_p=%.3f, max_ms=%.3f)\n",
                 ec.max_sib, ec.traversal_verify ? 1 : 0, ec.min_sib_prob, ec.max_marginal_ms);
   }
   Server s(m, ring, wd, o, io, budget);

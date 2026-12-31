@@ -135,7 +135,7 @@ struct WsPtrs {
 };
 WsPtrs map_ws(void* base, int M, int E) {
   static const bool w73_env = [] {
-    const char* e = std::getenv("DSGB10_MOE_W73");
+    const char* e = std::getenv("SPARK_TP4_MOE_W73");
     return e && std::atoi(e) != 0;
   }();
   constexpr size_t kMaxParts = 8;
@@ -392,9 +392,9 @@ int main() {
   CUDA_CHECK(cudaMalloc(&ws_73, ws_bytes));
 
   bool all_ok = true;
-  setenv("DSGB10_W73_W13_MODE", "0", 1);
-  setenv("DSGB10_W73_W2_COLD_W", "1", 1);
-  setenv("DSGB10_W73_W2_TMP_BF16", "0", 1);
+  setenv("SPARK_TP4_W73_W13_MODE", "0", 1);
+  setenv("SPARK_TP4_W73_W2_COLD_W", "1", 1);
+  setenv("SPARK_TP4_W73_W2_TMP_BF16", "0", 1);
 
   // ---- CHECK 1a: 4 distinct live E=64 weight sets (multi-layer TMA cache test) ----
   std::printf("[CHECK 1a] Multi-layer TMA cache test (4 distinct live E=%d layers)\n", E_CACHE);
@@ -456,7 +456,7 @@ int main() {
       mc_d.phases = 8 | 16;
       dsk::moe_prefill(xq, xs, M, ridx, rwts, E_CACHE, bnd.ml3, ws_l3, y_stock_f32, st, mc_d);
       k_f32_to_bf16<<<((size_t)M * H + 255) / 256, 256, 0, st>>>(y_stock_f32, y_stock_bf16, (size_t)M * H);
-      setenv("DSGB10_W73_W2_TMP_BF16", "0", 1);
+      setenv("SPARK_TP4_W73_W2_TMP_BF16", "0", 1);
       dsk::moe_prefill_w73_down_flat(ws_73, M, E_CACHE, bnd.m73, nullptr, y_73, st);
       dim3 gr((H + 127) / 128, M);
       k_ref_w2_exact<<<gr, 128, 0, st>>>(wl.hq, wl.hs, bnd.w2_l3, bnd.s2_l3, ridx, wl.pos_of, nullptr, M, y_ref,
@@ -523,7 +523,7 @@ int main() {
     ro.proxy_cpu = -1;
     comm::Ring ring(ro);
     comm::DevChannel ch = ring.dev();
-    setenv("DSGB10_W73_W2_TMP_BF16", "1", 1);
+    setenv("SPARK_TP4_W73_W2_TMP_BF16", "1", 1);
     const std::vector<std::pair<int, int>> cases = {
         {512, 2}, {1024, 2}, {6848, 2}, {8192, 2}, {16384, 2},
         {512, 4}, {1024, 4}, {8192, 4}, {16384, 4}};
@@ -600,9 +600,9 @@ int main() {
     dsk::moe_prefill(xq, xs, M, ridx, rwts, E_FULL, layer.ml3, ws_l3, y_stock_f32, st, mc_d);
     k_f32_to_bf16<<<((size_t)M * H + 255) / 256, 256, 0, st>>>(y_stock_f32, y_stock_bf16, (size_t)M * H);
 
-    setenv("DSGB10_W73_W2_TMP_BF16", "0", 1);
+    setenv("SPARK_TP4_W73_W2_TMP_BF16", "0", 1);
     dsk::moe_prefill_w73_down_flat(ws_73, M, E_FULL, layer.m73, nullptr, y_73, st);
-    setenv("DSGB10_W73_W2_TMP_BF16", "1", 1);
+    setenv("SPARK_TP4_W73_W2_TMP_BF16", "1", 1);
     dsk::moe_prefill_w73_down_flat(ws_73, M, E_FULL, layer.m73, nullptr, y_73_b, st);
     const bool use_l1 = (M <= 512);
     dim3 gr((H + 127) / 128, M);
@@ -661,7 +661,7 @@ int main() {
   // ---- CHECK 3: w2_tile_y_128_w4_16w<true,0/1> live kLoopProxy DevChannel RS parity (0 diffs!) ----
   std::printf("[CHECK 3] w2_tile_y_128_w4_16w<true,0/1> live kLoopProxy RS parity (cap=4,8,20 MiB, 0 diffs)\n");
   for (int tmode : {0, 1}) {
-    setenv("DSGB10_W73_W2_TMP_BF16", tmode ? "1" : "0", 1);
+    setenv("SPARK_TP4_W73_W2_TMP_BF16", tmode ? "1" : "0", 1);
     for (size_t cap_mb : {4u, 8u, 20u}) {
       comm::Options ro{};
       ro.mode = comm::Options::kLoopProxy;
@@ -738,7 +738,7 @@ int main() {
     for (int wm : {1, 2, 3, 4}) {
       char buf[8];
       std::snprintf(buf, sizeof(buf), "%d", wm);
-      setenv("DSGB10_W73_W13_MODE", buf, 1);
+      setenv("SPARK_TP4_W73_W13_MODE", buf, 1);
       const float ms_tot = bench_ms(st, 4, 20, [&]() {
         dsk::moe_prefill(xq, xs, M, ridx, rwts, E_FULL, layer.m73, ws_73, nullptr, st, mc_p1);
         dsk::moe_prefill(xq, xs, M, ridx, rwts, E_FULL, layer.m73, ws_73, nullptr, st, mc_up);
@@ -781,7 +781,7 @@ int main() {
                   M, ms_dn_full, ms_dn_full * 20, ms_dn_full * sc8);
 
       for (int tmode : {0, 1}) {
-        setenv("DSGB10_W73_W2_TMP_BF16", tmode ? "1" : "0", 1);
+        setenv("SPARK_TP4_W73_W2_TMP_BF16", tmode ? "1" : "0", 1);
         const float ms_flat = bench_ms(st, 3, 15, [&]() {
           dsk::moe_prefill_w73_down_flat(ws_73, M, E_FULL, layer.m73, nullptr, y_73, st);
         });
@@ -790,7 +790,7 @@ int main() {
       }
 
       for (int tmode : {0, 1}) {
-        setenv("DSGB10_W73_W2_TMP_BF16", tmode ? "1" : "0", 1);
+        setenv("SPARK_TP4_W73_W2_TMP_BF16", tmode ? "1" : "0", 1);
         const float ms_rs20 = bench_ms(st, 3, 12, [&]() {
           dsk::moe_prefill_w73_down_rs(ch, ws_73, M, E_FULL, rq, layer.m73, sh_sub, false, y_rs, H, st);
         });
@@ -809,7 +809,7 @@ int main() {
       comm::Ring ring(ro);
       comm::DevChannel ch = ring.dev();
       const int rq = (M + 3) / 4;
-      setenv("DSGB10_W73_W2_TMP_BF16", "1", 1);
+      setenv("SPARK_TP4_W73_W2_TMP_BF16", "1", 1);
       const float ms_rs = bench_ms(st, 3, 12, [&]() {
         dsk::moe_prefill_w73_down_rs(ch, ws_73, M, E_FULL, rq, layer.m73, sh_sub, false, y_rs, H, st);
       });
@@ -881,7 +881,7 @@ int main() {
   // ---- CHECK 7: W73 fused RS + hc_post_comb 0-ULP bit-exact parity vs unfused + hc_boundary_p ----
   std::printf("\n[CHECK 7] W73 fused RS + hc_post_comb 0-ULP parity vs unfused + hc_boundary_p\n");
   {
-    setenv("DSGB10_W73_W2_TMP_BF16", "0", 1);
+    setenv("SPARK_TP4_W73_W2_TMP_BF16", "0", 1);
     comm::Options ro{};
     ro.mode = comm::Options::kLoopProxy;
     ro.rank = 0;

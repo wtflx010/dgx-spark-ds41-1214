@@ -8,10 +8,10 @@ the kernels' own tiling functions. Routed experts are stacked per layer. Code: `
 
 | Rank | Box | File |
 |---|---|---|
-| 0 | rank 0 | `/data/dsgb10/weights/rank0.dsw` (an external USB4 SSD) |
-| 1 | rank 1 | `~/dsgb10/weights/rank1.dsw` |
-| 2 | rank 2 | `~/dsgb10/weights/rank2.dsw` |
-| 3 | rank 3 | `~/dsgb10/weights/rank3.dsw` |
+| 0 | rank 0 | `/data/spark_tp4/weights/rank0.dsw` (an external USB4 SSD) |
+| 1 | rank 1 | `~/spark_tp4/weights/rank1.dsw` |
+| 2 | rank 2 | `~/spark_tp4/weights/rank2.dsw` |
+| 3 | rank 3 | `~/spark_tp4/weights/rank3.dsw` |
 
 ## What a rank holds
 
@@ -232,7 +232,7 @@ The other checks also passed:
 ## Tools
 
 Build with `cmake -S engine -B engine/build && cmake --build engine/build -j`. The workers run copies
-in `~/dsgb10/bin/`, rank 0 in `/data/dsgb10/bin/`. `dsw_convert` needs the GPU, for the tiling.
+in `~/spark_tp4/bin/`, rank 0 in `/data/spark_tp4/bin/`. `dsw_convert` needs the GPU, for the tiling.
 
 ```bash
 # the partition, sizes and layouts, from the checkpoint headers only (also runs the cross-rank coverage check)
@@ -248,7 +248,7 @@ dsw_patch --in FILE --overlay OVERLAY.safetensors [--overlay ...] --out OUT.dsw 
 dsw_patch --in-place COPY.dsw --overlay OVERLAY.safetensors [--rank R] [--threads 8]
 # time loading onto the GPU, optionally a subset, optionally checking every tensor's CRC on the device copy
 dsw_load FILE [--threads 4] [--chunk-mib 64] [--limit-gib G] [--only SUBSTR] [--verify-crc] [--rank R]
-# rank 0 only: the kernels' tiling and GEMVs against the kernel tests' reference data (~/dsgb10-data/kerneltests)
+# rank 0 only: the kernels' tiling and GEMVs against the kernel tests' reference data (~/spark_tp4-data/kerneltests)
 dsw_kcheck FILE [REFDIR]
 # print the TOC (standard library only); --replicated for cross-rank CRC comparison
 python3 engine/weights/toc.py FILE [--replicated]
@@ -285,15 +285,15 @@ The files above were cut from compatible FP8 checkpoint, `DeepSeek-V4.1-Flash-12
 which every box holds and production serves. Published measurements use the official checkpoint,
 `deepseek-ai/DeepSeek-V4.1-Flash` at revision `fb2764a5`. All four of its rank files were cut on rank 0
 from rank 0's copy, and the three worker files were copied to their boxes. Production keeps the
-variant's files. The official ones sit beside them, and nothing under `/data/dsgb10/weights/` or
-`~/dsgb10/weights/` changed:
+variant's files. The official ones sit beside them, and nothing under `/data/spark_tp4/weights/` or
+`~/spark_tp4/weights/` changed:
 
 | box | rank | file, 77,719,715,840 bytes each |
 |---|---|---|
-| rank 0 | 0 | `/data/dsgb10/weights-official/rank0.dsw` |
-| rank 1 | 1 | `~/dsgb10/weights-official/rank1.dsw` |
-| rank 2 | 2 | `~/dsgb10/weights-official/rank2.dsw` |
-| rank 3 | 3 | `~/dsgb10/weights-official/rank3.dsw` |
+| rank 0 | 0 | `/data/spark_tp4/weights-official/rank0.dsw` |
+| rank 1 | 1 | `~/spark_tp4/weights-official/rank1.dsw` |
+| rank 2 | 2 | `~/spark_tp4/weights-official/rank2.dsw` |
+| rank 3 | 3 | `~/spark_tp4/weights-official/rank3.dsw` |
 
 ### What differs between the two checkpoints
 
@@ -382,12 +382,12 @@ Every GPU step ran under `engine/server/ring.sh`; `dsw_verify` ran outside it, a
 ### One path on every box
 
 `run4.sh` gives every rank the same arguments, and `$HOME` is the same on all four boxes. So each box
-has a link `~/dsgb10/weights-official/rank.dsw` to its own rank's file. On rank 0 it points at
-`/data/dsgb10/weights-official/rank0.dsw`; on a worker it points at `rankR.dsw` beside it. Every
+has a link `~/spark_tp4/weights-official/rank.dsw` to its own rank's file. On rank 0 it points at
+`/data/spark_tp4/weights-official/rank0.dsw`; on a worker it points at `rankR.dsw` beside it. Every
 engine run on the official weights passes
 
 ```bash
---weights ~/dsgb10/weights-official/rank.dsw
+--weights ~/spark_tp4/weights-official/rank.dsw
 ```
 
 unquoted (or as `$HOME/...`), and each box resolves it to its own link. The engine needed no change.
@@ -408,7 +408,7 @@ repository's root. Each worker rank took 10–12 minutes from rank 0's USB4 driv
 cmake -S engine -B engine/build && cmake --build engine/build -j 4
 B=engine/build/weights
 CKPT=/data/models/DeepSeek-V4.1-Flash
-OUT=/data/dsgb10/weights-official                  # room for one 77.7 GB file at a time
+OUT=/data/spark_tp4/weights-official                  # room for one 77.7 GB file at a time
 mkdir -p $OUT
 for r in 0 1 2 3; do $B/dsw_convert --ckpt $CKPT --rank $r --plan; done    # headers only
 
@@ -416,15 +416,15 @@ for r in 0 1 2 3; do $B/dsw_convert --ckpt $CKPT --rank $r --plan; done    # hea
 $B/dsw_convert --ckpt $CKPT --rank $r --out $OUT/rank$r.dsw        # uses ~1.2 GB of the GPU
 $B/dsw_verify --ckpt $CKPT --file $OUT/rank$r.dsw --threads 4      # every byte, un-tiled
 python3 engine/weights/toc.py $OUT/rank$r.dsw > rank$r.toc
-ssh $W mkdir -p dsgb10/weights-official dsgb10/official-tools
-scp $B/dsw_verify $B/dsw_load engine/weights/toc.py $W:dsgb10/official-tools/
+ssh $W mkdir -p spark_tp4/weights-official spark_tp4/official-tools
+scp $B/dsw_verify $B/dsw_load engine/weights/toc.py $W:spark_tp4/official-tools/
 dd if=$OUT/rank$r.dsw iflag=direct bs=64M status=none | tee >(sha256sum > rank$r.sent) |
-  ssh -c aes128-gcm@openssh.com $W "dd of=dsgb10/weights-official/rank$r.dsw.part oflag=direct iflag=fullblock bs=64M status=none &&
-    mv dsgb10/weights-official/rank$r.dsw.part dsgb10/weights-official/rank$r.dsw"
-ssh $W "dd if=dsgb10/weights-official/rank$r.dsw iflag=direct bs=64M status=none | sha256sum"   # = rank$r.sent
-ssh $W dsgb10/official-tools/dsw_verify --file dsgb10/weights-official/rank$r.dsw --crc-only
-ssh $W dsgb10/official-tools/dsw_load dsgb10/weights-official/rank$r.dsw --verify-crc       # uses the GPU
-ssh $W python3 dsgb10/official-tools/toc.py dsgb10/weights-official/rank$r.dsw | tail -n +2 | diff - <(tail -n +2 rank$r.toc)
+  ssh -c aes128-gcm@openssh.com $W "dd of=spark_tp4/weights-official/rank$r.dsw.part oflag=direct iflag=fullblock bs=64M status=none &&
+    mv spark_tp4/weights-official/rank$r.dsw.part spark_tp4/weights-official/rank$r.dsw"
+ssh $W "dd if=spark_tp4/weights-official/rank$r.dsw iflag=direct bs=64M status=none | sha256sum"   # = rank$r.sent
+ssh $W spark_tp4/official-tools/dsw_verify --file spark_tp4/weights-official/rank$r.dsw --crc-only
+ssh $W spark_tp4/official-tools/dsw_load spark_tp4/weights-official/rank$r.dsw --verify-crc       # uses the GPU
+ssh $W python3 spark_tp4/official-tools/toc.py spark_tp4/weights-official/rank$r.dsw | tail -n +2 | diff - <(tail -n +2 rank$r.toc)
 rm $OUT/rank$r.dsw
 
 # rank 0 stays where it was cut
@@ -434,8 +434,8 @@ $B/dsw_kcheck $OUT/rank0.dsw                       # with the kernel tests' refe
 $B/dsw_load $OUT/rank0.dsw --verify-crc
 
 # one path on every box
-mkdir -p ~/dsgb10/weights-official && ln -sfn $OUT/rank0.dsw ~/dsgb10/weights-official/rank.dsw
-ssh <worker-1> ln -sfn rank1.dsw dsgb10/weights-official/rank.dsw    # likewise rank2, rank3 on their workers
+mkdir -p ~/spark_tp4/weights-official && ln -sfn $OUT/rank0.dsw ~/spark_tp4/weights-official/rank.dsw
+ssh <worker-1> ln -sfn rank1.dsw spark_tp4/weights-official/rank.dsw    # likewise rank2, rank3 on their workers
 ```
 
 Where a worker holds a copy of the checkpoint, as ranks 2 and 3 do, it can convert and verify

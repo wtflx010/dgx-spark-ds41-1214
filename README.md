@@ -11,9 +11,9 @@
 
 > ⭐ **If this project saves you time, please [star the repo](https://github.com/wtflx010/dgx-spark-ds41-1214/stargazers) — stars help more DGX Spark users find it.**
 
-A complete, production-oriented solution: a CUDA 13.5 C++20 TP=4 engine (`dsgb10_rank`), a Rust HTTP/SSE frontend and session router (`dsfront`), a switchless 200G ConnectX-7 RDMA ring with optional hardware ASIC hairpin, an SSD-backed KV/session store, multimodal (image/video) support, live P/D scheduling, and operational scripts for supervised start/stop/restart, health checks and watchdog recovery.
+A complete, production-oriented solution: a CUDA 13.5 C++20 TP=4 engine (`spark-tp4-rank`), a Rust HTTP/SSE frontend and session router (`spark-tp4-front`), a switchless 200G ConnectX-7 RDMA ring with optional hardware ASIC hairpin, an SSD-backed KV/session store, multimodal (image/video) support, live P/D scheduling, and operational scripts for supervised start/stop/restart, health checks and watchdog recovery.
 
-![sparking demo — 4× DGX Spark decode scaling, cold prefill and reference numbers](assets/demo.gif)
+![spark-tp4 demo — 4× DGX Spark decode scaling, cold prefill and reference numbers](assets/demo.gif)
 
 ![decode throughput](assets/chart-decode-scaling.png)
 
@@ -40,7 +40,7 @@ This repository packages everything needed to run **DeepSeek-V4.1-Flash-1214** o
 | Nodes | 4 × NVIDIA DGX Spark (`GB10`, 128 GiB unified memory per node) |
 | GPU arch | `sm_121a` (CUDA 13.5, FULL-LTO) |
 | Parallelism | TP=4 |
-| Interconnect | Switchless 200G ConnectX-7 ring (2 RoCE ports per node, `DSGB10_RING_DIRECT` hybrid direct/relay) |
+| Interconnect | Switchless 200G ConnectX-7 ring (2 RoCE ports per node, `SPARK_TP4_RING_DIRECT` hybrid direct/relay) |
 | Optional | ConnectX-7 hardware ASIC hairpin forwarding (`cx7-hairpin`) |
 | Local storage | NVMe PCIe 5.0 ×4, 128 GiB KV spill pool per node |
 | Slots | 16 × 1M context (16.78M aggregate slot capacity) |
@@ -49,10 +49,10 @@ This repository packages everything needed to run **DeepSeek-V4.1-Flash-1214** o
 clients / agents
       │  HTTP + SSE
       ▼
- dsfront (Rust, axum/tokio)        ── API key, session table, prefix planner,
+ spark-tp4-front (Rust, axum/tokio)        ── API key, session table, prefix planner,
       │  UNIX socket engine.sock        OpenAI / Anthropic / Responses / SGLang routes
       ▼
- dsgb10_rank rank 0..3 (CUDA 13.5) ── 200G switchless RDMA ring, TP=4,
+ spark-tp4-rank rank 0..3 (CUDA 13.5) ── 200G switchless RDMA ring, TP=4,
                                         W73/WS128/FP8H/BF16X kernels,
                                         LiveKv + session store + NVMe spill
 ```
@@ -73,9 +73,9 @@ clients / agents
 - Bounded relay buffers, CQE completion bitmask, watermark gating, bootstrap parity checks, optional `SCHED_FIFO` guard.
 
 ### 3.3 P/D coexistence (prefill + decode together)
-- **Bounded speculative yield bursts**: while a long prefill is running, decode streams continue in bounded bursts (`DSGB10_PF_YIELD_CHUNK`, `DSGB10_PF_YIELD_STEPS`) with speculation kept alive.
-- **Mid-prefill short admission**: short requests can be admitted between prefill chunks (`DSGB10_PF_YIELD_ADMIT_MAX_TOK=4096`) instead of waiting for the whole prefill.
-- **Cancelled-prefill prefix preservation**: when a large prefill is cancelled, the already-prefilled prefix is kept (`DSGB10_CANCEL_KEEP_MIN_TOK=16384`) so a retry resumes warm.
+- **Bounded speculative yield bursts**: while a long prefill is running, decode streams continue in bounded bursts (`SPARK_TP4_PF_YIELD_CHUNK`, `SPARK_TP4_PF_YIELD_STEPS`) with speculation kept alive.
+- **Mid-prefill short admission**: short requests can be admitted between prefill chunks (`SPARK_TP4_PF_YIELD_ADMIT_MAX_TOK=4096`) instead of waiting for the whole prefill.
+- **Cancelled-prefill prefix preservation**: when a large prefill is cancelled, the already-prefilled prefix is kept (`SPARK_TP4_CANCEL_KEEP_MIN_TOK=16384`) so a retry resumes warm.
 - Live P/D policy switching (`mode=auto|decode|prefill|custom`).
 
 ### 3.4 Memory optimizations (why a 128 GiB box runs 4×1M-context weights + 16 slots)
@@ -163,10 +163,10 @@ Prerequisites (aarch64, DGX OS / Ubuntu 24.04):
 ```bash
 # 1. Engine (FULL-LTO, TP=4)
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" -DDSGB10_LTO=FULL
+  -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" -DSPARK_TP4_LTO=FULL
 cmake --build engine/build -j20
 
-# 2. Frontend (dsfront)
+# 2. Frontend (spark-tp4-front)
 (cd frontend && cargo build --release)
 ```
 
@@ -174,8 +174,8 @@ cmake --build engine/build -j20
 
 ```bash
 # 1. Copy fleet template and edit addresses/devices/paths
-cp fleet/homelab.conf ~/dsgb10/fleet.conf
-$EDITOR ~/dsgb10/fleet.conf
+cp fleet/homelab.conf ~/spark_tp4/fleet.conf
+$EDITOR ~/spark_tp4/fleet.conf
 
 # 2. Passwordless SSH from rank 0 to ranks 1..3, then verify RDMA links
 bash engine/server/ring.sh verify
@@ -187,8 +187,8 @@ bash engine/server/ring.sh verify
 ### 5.3 Start and check
 
 ```bash
-export DSGB10_KEY_FILE="$HOME/dsgb10/api-key"
-[ -f "$DSGB10_KEY_FILE" ] || { openssl rand -hex 24 > "$DSGB10_KEY_FILE"; chmod 600 "$DSGB10_KEY_FILE"; }
+export SPARK_TP4_KEY_FILE="$HOME/spark_tp4/api-key"
+[ -f "$SPARK_TP4_KEY_FILE" ] || { openssl rand -hex 24 > "$SPARK_TP4_KEY_FILE"; chmod 600 "$SPARK_TP4_KEY_FILE"; }
 
 # Start the supervised service (rank 0 starts ranks 1-3)
 engine/server/service.sh start
@@ -196,7 +196,7 @@ engine/server/service.sh status
 
 # Smoke test
 curl -s http://127.0.0.1:8888/health
-curl -s http://127.0.0.1:8888/v1/models -H "Authorization: Bearer $(cat "$DSGB10_KEY_FILE")"
+curl -s http://127.0.0.1:8888/v1/models -H "Authorization: Bearer $(cat "$SPARK_TP4_KEY_FILE")"
 ```
 
 Full deployment walkthrough: **[DEPLOY_AGENT.md](DEPLOY_AGENT.md)** · 中文部署指南: **[docs/DEPLOY.zh-CN.md](docs/DEPLOY.zh-CN.md)**.
@@ -209,12 +209,12 @@ Full deployment walkthrough: **[DEPLOY_AGENT.md](DEPLOY_AGENT.md)** · 中文部
 engine/            CUDA/C++20 TP=4 engine
   kernels/         sm_121a PTX kernels (W73, WS128, FP8H, BF16X, attention, MoE)
   model/           model, prefill, state, LiveKv, spill
-  server/          dsgb10_rank serve loop, cmd protocol, service.sh, launchers
+  server/          spark-tp4-rank serve loop, cmd protocol, service.sh, launchers
   comm/            200G RDMA ring + fleet config
   engram/          Engram hash map and row store
   weights/         weight loader, conversion tools
   webui/           (not included in this repository)
-frontend/          Rust HTTP/SSE frontend and session router (dsfront)
+frontend/          Rust HTTP/SSE frontend and session router (spark-tp4-front)
 ref/               reference model/tokenizer code
 assets/            benchmark charts and data
 bench/             benchmark helpers
@@ -256,7 +256,7 @@ scripts/           test runner and launcher shim
 (cd frontend && cargo test --release)
 
 # Live API smoke test against a running cluster
-python3 tools/api_smoke_test.py "http://127.0.0.1:8888" --key-file "$HOME/dsgb10/api-key"
+python3 tools/api_smoke_test.py "http://127.0.0.1:8888" --key-file "$HOME/spark_tp4/api-key"
 ```
 
 `scripts/run_tests.sh` wraps both (the live smoke test is optional).

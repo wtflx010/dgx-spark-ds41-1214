@@ -5,13 +5,13 @@
 #                                                       (its context through "<｜Assistant｜><think>") as a prompt
 #   pld_inputs.py pass1 DIR LOG...                      pass 1's logs -> DIR/turn_KK (golden dirs of each context and
 #                                                       the target's own turn) and meta.json's "pass1"
-#   pld_inputs.py runs DIR [--dsfront BIN] [--bench NAME=GOLDEN:PROMPT ...] [--turns RUN:K-K ...]
+#   pld_inputs.py runs DIR [--spark-tp4-front BIN] [--bench NAME=GOLDEN:PROMPT ...] [--turns RUN:K-K ...]
 #                      [--edit INDEX.jsonl ...]         meta.json's "runs", spectf's sequence lists (sl_RUN.txt) and
 #                                                       the PLD proposals whose rows are routed (props_RUN.txt); with
-#                                                       --dsfront, esc.json first (as escaped), so that the proposals
+#                                                       --spark-tp4-front, esc.json first (as escaped), so that the proposals
 #                                                       are the escaped matcher's
-#   pld_inputs.py escaped DIR [--dsfront BIN]           esc.json: each tool result of every sequence's prompt,
-#                                                       JSON-escaped and tokenized (dsfront tokenize), for the
+#   pld_inputs.py escaped DIR [--spark-tp4-front BIN]           esc.json: each tool result of every sequence's prompt,
+#                                                       JSON-escaped and tokenized (spark-tp4-front tokenize), for the
 #                                                       escaped matcher
 import json, os, re, struct, subprocess, sys
 import pld_study as S
@@ -120,12 +120,12 @@ def props_lines(toks, P, sq, virt):
 def cmd_runs(D, args):
     meta = meta_of(D)
     runs = meta.setdefault("runs", {})
-    dsfront = None
+    spark-tp4-front = None
     i = 0
     while i < len(args):
-        if args[i] == "--dsfront":
+        if args[i] == "--spark-tp4-front":
             i += 1
-            dsfront = args[i]
+            spark-tp4-front = args[i]
         elif args[i] == "--bench":  # NAME=GOLDEN:PROMPT, one run of them all
             seqs = []
             while i + 1 < len(args) and not args[i + 1].startswith("--"):
@@ -153,9 +153,9 @@ def cmd_runs(D, args):
                 if acc >= total * k / 5 and k < 5:
                     k += 1
         i += 1
-    if dsfront:
+    if spark-tp4-front:
         json.dump(meta, open(os.path.join(D, "meta.json"), "w"), indent=1)
-        cmd_escaped(D, dsfront)
+        cmd_escaped(D, spark-tp4-front)
     esc = json.load(open(os.path.join(D, "esc.json"))) if os.path.exists(os.path.join(D, "esc.json")) else {}
     for run, seqs in runs.items():
         with open(os.path.join(D, "sl_%s.txt" % run), "w") as fl, open(os.path.join(D, "props_%s.txt" % run), "w") as fp:
@@ -168,7 +168,7 @@ def cmd_runs(D, args):
     json.dump(meta, open(os.path.join(D, "meta.json"), "w"), indent=1)
 
 
-def cmd_escaped(D, dsfront):
+def cmd_escaped(D, spark-tp4-front):
     meta = meta_of(D)
     dec = decoder()
     tmp = os.path.join(D, ".esc_tmp.txt")
@@ -177,7 +177,7 @@ def cmd_escaped(D, dsfront):
     def tokenize(text):
         if text not in cache:
             open(tmp, "w", encoding="utf-8").write(text)
-            o = subprocess.run([dsfront, "tokenize", tmp], capture_output=True, text=True, check=True).stdout
+            o = subprocess.run([spark-tp4-front, "tokenize", tmp], capture_output=True, text=True, check=True).stdout
             cache[text] = json.loads(o[o.index("["):o.rindex("]") + 1])
         return cache[text]
 
@@ -221,7 +221,7 @@ def main():
     elif cmd == "runs":
         cmd_runs(D, sys.argv[3:])
     elif cmd == "escaped":
-        cmd_escaped(D, sys.argv[sys.argv.index("--dsfront") + 1] if "--dsfront" in sys.argv else "dsfront")
+        cmd_escaped(D, sys.argv[sys.argv.index("--spark-tp4-front") + 1] if "--spark-tp4-front" in sys.argv else "spark-tp4-front")
     else:
         sys.exit(USAGE)
 

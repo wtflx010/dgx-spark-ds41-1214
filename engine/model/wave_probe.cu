@@ -1,4 +1,4 @@
-// The two-chunk wavefront's probe (dsgb10_rank --wave-probe MASK --wave-probe-at POS; docs/engine.md
+// The two-chunk wavefront's probe (spark-tp4-rank --wave-probe MASK --wave-probe-at POS; docs/engine.md
 // "What remains for prefill"): at layer L of the chunk at POS, layer L's FFN beside a second attention
 // side of layer L on another stream, its collectives on a second ring, against the two in sequence.
 // The probe treats x, mid, y, yraw, sub, the mixes and yq / ys as one chunk's activations (ActSet) and

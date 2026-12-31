@@ -143,22 +143,22 @@ void test_ring_backoff(bool quick) {
   constexpr uint64_t ms = 1000000ull;
 
   // Env resolution checks.
-  unsetenv("DSGB10_RING_IDLE_MS");
+  unsetenv("SPARK_TP4_RING_IDLE_MS");
   bool env_ok = true;
   env_ok &= comm::resolve_idle_backoff_ms(-1) == 250;
   env_ok &= comm::resolve_idle_backoff_ms(0) == 0;
   env_ok &= comm::resolve_idle_backoff_ms(750) == 750;
-  setenv("DSGB10_RING_IDLE_MS", "0", 1);
+  setenv("SPARK_TP4_RING_IDLE_MS", "0", 1);
   env_ok &= comm::resolve_idle_backoff_ms(-1) == 0;
   env_ok &= comm::resolve_idle_backoff_ms(125) == 125;
-  setenv("DSGB10_RING_IDLE_MS", "-10", 1);
+  setenv("SPARK_TP4_RING_IDLE_MS", "-10", 1);
   env_ok &= comm::resolve_idle_backoff_ms(-1) == 0;
-  setenv("DSGB10_RING_IDLE_MS", "120", 1);
+  setenv("SPARK_TP4_RING_IDLE_MS", "120", 1);
   env_ok &= comm::resolve_idle_backoff_ms(-1) == 120;
-  unsetenv("DSGB10_RING_IDLE_MS");
+  unsetenv("SPARK_TP4_RING_IDLE_MS");
   comm::Options def_opt;
   env_ok &= def_opt.idle_backoff_ms == -1;
-  check(env_ok, "Ring resolve_idle_backoff_ms & default=-1 (DSGB10_RING_IDLE_MS default 250 ms)");
+  check(env_ok, "Ring resolve_idle_backoff_ms & default=-1 (SPARK_TP4_RING_IDLE_MS default 250 ms)");
 
   // 3-tier transition checks.
   bool tier_ok = true;

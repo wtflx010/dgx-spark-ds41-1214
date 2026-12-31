@@ -58,7 +58,7 @@ size_t read_mem_available_bytes() {
 }
 
 // The hot-row cache: Zipfian 2-queue S3-FIFO (Small 10% + Main 90% + Ghost + top-5% hot-RAM pinning)
-// by default, or legacy CLOCK when DSGB10_ENGRAM_S3FIFO=0.
+// by default, or legacy CLOCK when SPARK_TP4_ENGRAM_S3FIFO=0.
 struct RowCache {
   bool use_s3 = true;
   S3FifoIndex s3;
@@ -158,7 +158,7 @@ struct Store::Impl {
   uint32_t n_demand_inflight = 0;
   uint32_t pend_cnt = 0;
 
-  // Wave 6 Phase N4e-A/N4f: lock-free N-helper io_uring prefill readers (DSGB10_ENGRAM_IO_WORKERS, default 4).
+  // Wave 6 Phase N4e-A/N4f: lock-free N-helper io_uring prefill readers (SPARK_TP4_ENGRAM_IO_WORKERS, default 4).
   // Worker 0 remains sole owner of cache/inflight/misses/waiters; c=1 decode keeps all helpers asleep.
   static constexpr int kMaxHelpers = 3;
   static constexpr uint32_t kHelperQ = 4096;
@@ -251,7 +251,7 @@ struct Store::Impl {
     if (cfg.rank < -1 || cfg.rank >= kWorld) die("engram: bad rank %d", cfg.rank);
     open_sources(m);
     qd = cfg.queue_depth < 1 ? 1 : cfg.queue_depth;
-    const char* e_ss = std::getenv("DSGB10_ENGRAM_STREAM_SCAN");
+    const char* e_ss = std::getenv("SPARK_TP4_ENGRAM_STREAM_SCAN");
     stream_scan = !e_ss || !*e_ss || std::atoi(e_ss) != 0;
     ring = std::make_unique<Uring>(unsigned(2 * qd));
     ring->register_files(fds.data(), unsigned(fds.size()));
@@ -269,21 +269,21 @@ struct Store::Impl {
     waiters.resize(max_wait);
     for (size_t i = max_wait; i-- > 0;) free_waiters.push_back(uint32_t(i));
     pf_q.resize(kPfQ);
-    const char* e_s3 = std::getenv("DSGB10_ENGRAM_S3FIFO");
+    const char* e_s3 = std::getenv("SPARK_TP4_ENGRAM_S3FIFO");
     const bool use_s3 = !e_s3 || !*e_s3 || std::atoi(e_s3) != 0;
     HotCacheBudget hb{};
     if (cfg.cache_bytes) {
       size_t req = cfg.cache_bytes;
-      if (const char* e = std::getenv("DSGB10_ENGRAM_HOT_MIB"); e && *e) {
+      if (const char* e = std::getenv("SPARK_TP4_ENGRAM_HOT_MIB"); e && *e) {
         const long mib = std::atol(e);
         req = mib > 0 ? (size_t(mib) << 20) : 0;
       }
       size_t min_avail = size_t(6656) << 20;  // 6.5 GiB default floor (+0.00 MiB swap guarantee)
-      if (const char* m = std::getenv("DSGB10_ENGRAM_MIN_AVAIL_MIB"); m && *m) {
+      if (const char* m = std::getenv("SPARK_TP4_ENGRAM_MIN_AVAIL_MIB"); m && *m) {
         const long mib = std::atol(m);
         min_avail = mib > 0 ? (size_t(mib) << 20) : 0;
       }
-      if (const char* k = std::getenv("DSGB10_KEEP_GIB"); k && *k) {
+      if (const char* k = std::getenv("SPARK_TP4_KEEP_GIB"); k && *k) {
         const double gib = std::atof(k);
         if (gib > 0.0) {
           const size_t keep = (size_t)(gib * 1073741824.0);
@@ -294,7 +294,7 @@ struct Store::Impl {
     }
     const size_t eff_bytes = hb.clamped_bytes;
     cache.init(eff_bytes, use_s3);
-    const char* e_iw = std::getenv("DSGB10_ENGRAM_IO_WORKERS");
+    const char* e_iw = std::getenv("SPARK_TP4_ENGRAM_IO_WORKERS");
     io_workers = (e_iw && *e_iw) ? std::atoi(e_iw) : 4;
     if (io_workers < 1) io_workers = 1;
     if (io_workers > 1 + kMaxHelpers) io_workers = 1 + kMaxHelpers;
@@ -880,11 +880,11 @@ struct Store::Impl {
       CPU_SET(cfg.cpu, &set);
       pthread_setaffinity_np(pthread_self(), sizeof(set), &set);
     }
-    const uint64_t spin_ns = resolve_engram_spin_ns(cfg.spin_us, std::getenv("DSGB10_ENGRAM_SPIN_US"));
+    const uint64_t spin_ns = resolve_engram_spin_ns(cfg.spin_us, std::getenv("SPARK_TP4_ENGRAM_SPIN_US"));
     const int idle_ka_ms = cfg.idle_keepalive_ms >= 0
                                ? cfg.idle_keepalive_ms
                                : [] {
-                                   const char* e = std::getenv("DSGB10_ENGRAM_IDLE_KA_MS");
+                                   const char* e = std::getenv("SPARK_TP4_ENGRAM_IDLE_KA_MS");
                                    return (e && *e) ? std::atoi(e) : 50;
                                  }();
     uint64_t last = now_ns();
@@ -1011,16 +1011,16 @@ HotCacheBudget clamp_engram_hot_cache_bytes(size_t requested_bytes, size_t mem_a
 size_t engram_hot_cache_bytes(size_t requested_bytes) {
   constexpr size_t kDefaultHotBytes = size_t(1536) << 20;  // 1536 MiB/rank default when auto
   size_t bytes = (requested_bytes == ~size_t(0)) ? kDefaultHotBytes : requested_bytes;
-  if (const char* e = std::getenv("DSGB10_ENGRAM_HOT_MIB"); e && *e) {
+  if (const char* e = std::getenv("SPARK_TP4_ENGRAM_HOT_MIB"); e && *e) {
     const long mib = std::atol(e);
     bytes = mib > 0 ? (size_t(mib) << 20) : 0;
   }
   size_t min_avail = size_t(6656) << 20;  // 6.5 GiB floor (+0.00 MiB swap guarantee)
-  if (const char* m = std::getenv("DSGB10_ENGRAM_MIN_AVAIL_MIB"); m && *m) {
+  if (const char* m = std::getenv("SPARK_TP4_ENGRAM_MIN_AVAIL_MIB"); m && *m) {
     const long mib = std::atol(m);
     min_avail = mib > 0 ? (size_t(mib) << 20) : 0;
   }
-  if (const char* k = std::getenv("DSGB10_KEEP_GIB"); k && *k) {
+  if (const char* k = std::getenv("SPARK_TP4_KEEP_GIB"); k && *k) {
     const double gib = std::atof(k);
     if (gib > 0.0) {
       const size_t keep = (size_t)(gib * 1073741824.0);

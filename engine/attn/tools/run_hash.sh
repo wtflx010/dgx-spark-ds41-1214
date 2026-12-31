@@ -5,7 +5,7 @@
 # was killed: 137 or 143 tell steps.sh to run it again). Env: BIN, OWNER, TIMEOUT as run4.sh takes them (OWNER
 # attention, TIMEOUT 900); SETENV="NAME=value with spaces": NAME set on every rank (run4.sh hands the workers
 # its arguments as one string that their shell splits, so the spaces are escaped here).
-#   run_hash.sh $J/tf.log 842278b28d87dad0 --mode tf --big --golden /data/dsgb10/golden/long --prompt 4096 \
+#   run_hash.sh $J/tf.log 842278b28d87dad0 --mode tf --big --golden /data/spark_tp4/golden/long --prompt 4096 \
 #     --limit 4608 --prefill-rows 4096
 set -u
 [ $# -ge 3 ] || {

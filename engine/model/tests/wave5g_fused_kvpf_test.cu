@@ -1,12 +1,12 @@
 // Wave 5 Phase G Standalone Formal Verification & GB10 Silicon Micro-Benchmark Suite:
 //   1. Fused Persistent AllReduce-Sum + mHC (hc_post/hc_comb/hc_pre) + RMSNorm + MXFP8 / H_32 Quant
-//      (DSGB10_FUSED_AR_MHC=1):
+//      (SPARK_TP4_FUSED_AR_MHC=1):
 //      - 0-bit diff vs unfused multi-kernel reference (allreduce_hc + rmsnorm + fwht32_warp + act_quant)
 //        and vs exact FP32 host reference across M = {1, 2, 4, 6, 8}, HAD = {false, true},
 //        f32 = {false, true}, kMixes = {false, true}, out-of-place & in-place (stream == res),
-//        and DSGB10_FUSED_AR_MHC=0 vs =1 parity.
+//        and SPARK_TP4_FUSED_AR_MHC=0 vs =1 parity.
 //      - 80-sublayer (40L x 2: 40 BF16 attn + 40 FP32 FFN) real GB10 wall-time benchmark.
-//   2. Speculative k+1 Sparse KV-Page L2 Prefetch (DSGB10_KV_L2_PREFETCH=1):
+//   2. Speculative k+1 Sparse KV-Page L2 Prefetch (SPARK_TP4_KV_L2_PREFETCH=1):
 //      - 0-bit diff on attn::sparse_attn across kv_len = {16K, 64K, 128K, 256K} (splits=1 & split-K),
 //        both standalone sparse_attn and bound index_dense -> sparse_attn pipeline.
 //      - Adversarial bounds/memcheck suite: kv_len < 16K bypass, OOB/negative/INT_MAX indices,
@@ -287,7 +287,7 @@ void test_fused_ar_mhc_parity(cudaStream_t st) {
           }
           CUDA_CHECK(cudaStreamSynchronize(st));
 
-          // --- 2) Fused single-launch kernel (DSGB10_FUSED_AR_MHC=1) ---
+          // --- 2) Fused single-launch kernel (SPARK_TP4_FUSED_AR_MHC=1) ---
           model::ops::set_fused_ar_mhc_override(1);
           seq = read_dev_seq(ch, st);
           stage_peers(seq + 1);
@@ -347,7 +347,7 @@ void test_fused_ar_mhc_parity(cudaStream_t st) {
           total_inplace_diffs += cmp_u8(d_xq_ref, d_xq_fus, (size_t)M * kD);
           total_inplace_diffs += cmp_u8(d_xs_ref, d_xs_fus, (size_t)M * (kD / 32));
 
-          // --- 4) Toggle DSGB10_FUSED_AR_MHC=0 fallback vs =1 ---
+          // --- 4) Toggle SPARK_TP4_FUSED_AR_MHC=0 fallback vs =1 ---
           model::ops::set_fused_ar_mhc_override(0);
           CUDA_CHECK(cudaMemsetAsync(d_xq_fus, 0, (size_t)M * kD, st));
           CUDA_CHECK(cudaMemsetAsync(d_xs_fus, 0, (size_t)M * (kD / 32), st));
@@ -407,7 +407,7 @@ void test_fused_ar_mhc_parity(cudaStream_t st) {
          buf);
 
   std::snprintf(buf, sizeof buf,
-                "In-place (stream==res, zero yraw/ynorm DRAM) & DSGB10_FUSED_AR_MHC=0/1 toggle & host H_32 ref: "
+                "In-place (stream==res, zero yraw/ynorm DRAM) & SPARK_TP4_FUSED_AR_MHC=0/1 toggle & host H_32 ref: "
                 "inplace_diffs=%lld toggle_diffs=%lld host_scale_diffs=%lld",
                 total_inplace_diffs, total_toggle_diffs, total_host_diffs);
   expect(total_inplace_diffs == 0 && total_toggle_diffs == 0 && total_host_diffs == 0, buf);
@@ -711,7 +711,7 @@ void test_kv_l2_prefetch_parity_and_safety(cudaStream_t st) {
       int pos1 = kv_len - 1;
       attn::w5g_kv_prefetch_reset_all();
 
-      // DSGB10_KV_L2_PREFETCH = 0
+      // SPARK_TP4_KV_L2_PREFETCH = 0
       attn::w5g_set_kv_prefetch_override(0);
       dsk::set_kv_l2_prefetch_override(0);
       CUDA_CHECK(cudaMemcpyAsync(d_pos, &pos1, sizeof(int), cudaMemcpyHostToDevice, st));
@@ -719,7 +719,7 @@ void test_kv_l2_prefetch_parity_and_safety(cudaStream_t st) {
       attn::sparse_attn(d_q, d_pos, attn::WinBounds{}, 1, d_rope, win, ckv, d_topk, kKmax, d_sink, d_out_off, splits,
                         scr, st, true);
 
-      // DSGB10_KV_L2_PREFETCH = 1 (step k populates prev_topk, step k+1 prefetches prev_topk & computes)
+      // SPARK_TP4_KV_L2_PREFETCH = 1 (step k populates prev_topk, step k+1 prefetches prev_topk & computes)
       attn::w5g_set_kv_prefetch_override(1);
       dsk::set_kv_l2_prefetch_override(1);
       CUDA_CHECK(cudaMemcpyAsync(d_pos, &pos0, sizeof(int), cudaMemcpyHostToDevice, st));
@@ -1065,7 +1065,7 @@ void bench_kv_l2_prefetch_128k_256k(cudaStream_t st) {
 
       std::vector<float> t_cold_us, t_warm_us;
       for (int it = 0; it < kIters; ++it) {
-        // 1) Cold baseline (DSGB10_KV_L2_PREFETCH=0): flush L2, run sparse_attn on step k+1
+        // 1) Cold baseline (SPARK_TP4_KV_L2_PREFETCH=0): flush L2, run sparse_attn on step k+1
         attn::w5g_set_kv_prefetch_override(0);
         dsk::set_kv_l2_prefetch_override(0);
         k_l2_flush<<<192, 256, 0, st>>>(d_flush, kFlushBytes / sizeof(uint4), (uint32_t)(it * 2 + 1));
@@ -1079,7 +1079,7 @@ void bench_kv_l2_prefetch_128k_256k(cudaStream_t st) {
         CUDA_CHECK(cudaEventElapsedTime(&ms, ev0, ev1));
         t_cold_us.push_back(ms * 1000.f);
 
-        // 2) Speculative k+1 L2 Prefetch (DSGB10_KV_L2_PREFETCH=1):
+        // 2) Speculative k+1 L2 Prefetch (SPARK_TP4_KV_L2_PREFETCH=1):
         //    flush L2, launch async k_kv_page_l2_prefetch(prev_topk from step k) overlapping preceding work,
         //    then run sparse_attn on step k+1 (85% overlap)!
         attn::w5g_set_kv_prefetch_override(0);  // explicit async prefetch launched on pf_st

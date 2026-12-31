@@ -501,7 +501,7 @@ __device__ __forceinline__ void router_row(const float* logits, const float* bia
   router_row_k<16, false>(logits, bias, E, route_scale, id_out, w_out);
 }
 
-// night T3 (EXPERIMENT, lossy, off unless DSGB10_OEA is set): batch-aware expert re-routing (OEA-style). The row's
+// night T3 (EXPERIMENT, lossy, off unless SPARK_TP4_OEA is set): batch-aware expert re-routing (OEA-style). The row's
 // top-k0 picks stay; each of its other 6 - k0 picks prefers an expert the batch's core already loads (cmask: every
 // row's top-k0), taken in the row's own rank order among its top-kp by the biased key; slots not filled that way
 // keep the row's natural picks in rank order. The weights: router_row's formula over the chosen scores. One warp.

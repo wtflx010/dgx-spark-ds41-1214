@@ -91,7 +91,7 @@ double time_graph(const Graph& g, cudaStream_t s, int iters) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string rank0 = "/data/dsgb10/weights/rank0.dsw", golden = "/data/dsgb10/golden/prose";
+  std::string rank0 = "/data/spark_tp4/weights/rank0.dsw", golden = "/data/spark_tp4/golden/prose";
   int iters = 50;
   bool fp8 = false, head4 = false, markov8 = false;
   int mt4 = 2, wn4 = 1;

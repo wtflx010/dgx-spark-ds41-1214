@@ -1,7 +1,7 @@
 #!/bin/bash
 # A box that goes away while the service runs (it loses power, or its network): service.sh must wait for
 # it and serve again once it is back. Runs on one Linux box without a GPU, a ring or a build: the ranks,
-# dsfront, ssh, scp, pgrep and pkill are stand-ins, every "box" is a directory, and each case has its own
+# spark-tp4-front, ssh, scp, pgrep and pkill are stand-ins, every "box" is a directory, and each case has its own
 # HOME, so nothing here reaches a real rank, a real box or the service's own files.
 #   engine/server/tests/peer_loss_test.sh            # the cases run at the same time; about a minute
 #   SVC_DIR=<another engine/server> .../peer_loss_test.sh   # the same cases against another service.sh
@@ -171,8 +171,8 @@ run_case() {
     return 1
   }
   export PL_T=$T HOME=$T/r0 PATH=$T/shim:$PATH FLEET=$T/fleet.conf TP_RANKS=4
-  export DSGB10_BIN=$T/rank DSGB10_FRONT_BIN=$T/front DSGB10_KEY_FILE=none MIN_AVAIL_GIB=1 START_WAIT=0 AWAY_S=2
-  unset DSGB10_HOME DSGB10_MOCK RING_LOCK DSGB10_PROD DSGB10_PORT DSGB10_ADDR ENGINE_BUILD_DIR FABRIC_MODE MAX_FAILS FAIL_WINDOW
+  export SPARK_TP4_BIN=$T/rank SPARK_TP4_FRONT_BIN=$T/front SPARK_TP4_KEY_FILE=none MIN_AVAIL_GIB=1 START_WAIT=0 AWAY_S=2
+  unset SPARK_TP4_HOME SPARK_TP4_MOCK RING_LOCK SPARK_TP4_PROD SPARK_TP4_PORT SPARK_TP4_ADDR ENGINE_BUILD_DIR FABRIC_MODE MAX_FAILS FAIL_WINDOW
   [ "$(type -P ssh)" = "$T/shim/ssh" ] && [ "$(type -P pkill)" = "$T/shim/pkill" ] || {
     bad "the stand-ins are not first in PATH"
     return 1

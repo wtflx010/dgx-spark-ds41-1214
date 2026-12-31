@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Front-end overhead against `dsfront mock-engine --delay-ms 0 --prefill-tps 0` (stdlib only).
+"""Front-end overhead against `spark-tp4-front mock-engine --delay-ms 0 --prefill-tps 0` (stdlib only).
 
     fe_bench.py http://127.0.0.1:18890 KEYFILE
 

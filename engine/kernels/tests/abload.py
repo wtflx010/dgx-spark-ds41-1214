@@ -2,7 +2,7 @@
 """An engine A/B's workload through rank 0's socket (docs/protocol.md; no front-end), for one server session of
 one binary at one draft setting (the server's own: --no-spec or not). abserve.sh runs it; abcmp.py compares.
   warm-up  a 2k prompt and the prose prompt (not counted)
-  bench    bench.py's four decode prompts as dsfront renders them, thinking off (--prompts: <type>.npy), greedy,
+  bench    bench.py's four decode prompts as spark-tp4-front renders them, thinking off (--prompts: <type>.npy), greedy,
            512 tokens, twice each, a fresh session each (bench.py decode)
   edit     the edit bench's traces (--edit: index.jsonl and a golden dir a turn; r1: 54 turns of 16 tasks,
            thinking off and max) replayed in order: a session a task, its first turn forked from the previous
@@ -39,9 +39,9 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--label', default='')
     ap.add_argument('--parts', default='bench,edit,turns')
-    ap.add_argument('--prompts', default='/data/dsgb10/kernels/abload/prompts')
-    ap.add_argument('--edit', default='/data/dsgb10/bench/edit/r1')
-    ap.add_argument('--long', default='/data/dsgb10/golden/long/tokens.npy')
+    ap.add_argument('--prompts', default='/data/spark_tp4/kernels/abload/prompts')
+    ap.add_argument('--edit', default='/data/spark_tp4/bench/edit/r1')
+    ap.add_argument('--long', default='/data/spark_tp4/golden/long/tokens.npy')
     a = ap.parse_args()
     parts = a.parts.split(',')
     e = Engine(a.socket)

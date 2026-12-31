@@ -7,9 +7,9 @@ the text path: text requests run the same code, the same kernels and the same me
 ## Design
 
 ```
-client --image_url/base64--> dsfront --records--> vision encoder (tools/vision, torch, 127.0.0.1:18950, ~1 GB GPU)
+client --image_url/base64--> spark-tp4-front --records--> vision encoder (tools/vision, torch, 127.0.0.1:18950, ~1 GB GPU)
                                   <--span rows (bf16 [rows][5120])--
-dsfront: placeholder <｜deepseek_image｜> -> rows x 129264, SUBMIT flag 8 + spans + rows --> rank 0 --kCmdImages--> ranks 1-3
+spark-tp4-front: placeholder <｜deepseek_image｜> -> rows x 129264, SUBMIT flag 8 + spans + rows --> rank 0 --kCmdImages--> ranks 1-3
 engine prefill chunk: embed, then inject the span rows (4 hc copies); span rows route with bias_vl; Engram dead on spans
 decode: untouched (no flag, no branch, same graphs)
 ```
@@ -22,7 +22,7 @@ decode: untouched (no flag, no branch, same graphs)
   `scaled_dot_product_attention` on 3D strided views, which only PyTorch's MATH backend accepts (42 ms per layer at
   3.8k patches on GB10); the shim passes contiguous 4D views and gets the flash kernel (0.65 ms), same values to
   bf16 rounding. http(s) URLs are fetched with a size cap and only from public addresses (no SSRF into the LAN).
-- **dsfront**: with `--vision-addr HOST:PORT`, `image_url` and `image` parts are accepted (without it they are
+- **spark-tp4-front**: with `--vision-addr HOST:PORT`, `image_url` and `image` parts are accepted (without it they are
   refused as before). The chat encoding already wrote one placeholder per image (encoding.py's rules). An image
   request gets a session of its own that is not kept and never enters the text session table, so text prefix reuse
   is unaffected (and image turns are not prefix-cached; v1).
@@ -86,7 +86,7 @@ across ranks) and the slot layout are unchanged. Workers are untouched.
 
 Each chat-completions request accepts up to **100 images across all messages**, including prior
 turns. Image URLs and base64 data URLs are supported. The JSON body limit is 64 MiB unless
-`dsfront serve --max-body-mb N` raises it (a larger body is answered 413); image tokens
+`spark-tp4-front serve --max-body-mb N` raises it (a larger body is answered 413); image tokens
 and text must together fit the context window. Images are encoded sequentially. The encoder and
 engine frame limits include room for all 100 images' embedding rows. Large image batches take
 longer than single-image requests; the encoder timeout scales with image count to allow URL fetches.
@@ -97,7 +97,7 @@ the box that also holds rank 0's weights. A 768 x 768 picture is about 380 rows;
 gets is 994. Measured on 4 Sparks with the engine up: 100 pictures of 383 rows (38,300 rows) took about
 2 GB on rank 0's box; 40 full-size images (39,760 rows) took its free memory from 11.6 to 8.4 GiB, and
 100 full-size ones (99,400 rows) would have exhausted it. So the rows of all the images of one request
-are capped as well: **40,000 by default**, `dsfront serve --max-image-rows N` (up to 110,000, which is
+are capped as well: **40,000 by default**, `spark-tp4-front serve --max-image-rows N` (up to 110,000, which is
 what the frame limits have room for) and the encoder's `--max-rows N`; the lower of the two applies.
 A request over the cap is answered 400 (`at most 40000 image tokens per request ...`) from the
 encoder's reply header, before the front-end reads or allocates any row and before anything reaches
@@ -138,10 +138,10 @@ The encoder's request limits have CPU tests that need only torch (no model, no G
 `python3 -m unittest discover -s tools/vision -p test_encoder_limits.py -v`.
 
 ```
-docker run -d --name sparking-vision --restart unless-stopped --gpus all --net=host --memory=6g -e VISION_PRELOAD=1 \
+docker run -d --name spark-tp4-vision --restart unless-stopped --gpus all --net=host --memory=6g -e VISION_PRELOAD=1 \
   -v $MODEL:/model:ro -v $PWD/tools/vision:/app:ro --entrypoint python3 <image with torch + PIL + safetensors> \
   /app/vision_encoder.py --host 127.0.0.1 --port 18950 --max-images 100
-dsfront serve ... --vision-addr 127.0.0.1:18950
+spark-tp4-front serve ... --vision-addr 127.0.0.1:18950
 ```
 
 If the encoder is down, image requests answer 503 and text requests are unaffected. Tests: `tools/vision/imgtest.py`
@@ -176,7 +176,7 @@ images together share the 100-image limit across all messages. Each frame is res
 768x768 pixels and is inserted as an image with its timestamp and the clip duration, preserving
 its place in the conversation. Frame extraction runs in a separate process with a 60-second timeout.
 Clips are limited to 128 MiB (`--max-video-bytes`). A clip sent inline as base64 must also fit the
-HTTP JSON limit, 64 MiB unless `dsfront serve --max-body-mb N` raises it (about 47 MiB of video at
+HTTP JSON limit, 64 MiB unless `spark-tp4-front serve --max-body-mb N` raises it (about 47 MiB of video at
 the default); larger clips go by URL. Nested media protocols are disabled,
 and video URLs use the same public-address-only fetch rules as images.
 

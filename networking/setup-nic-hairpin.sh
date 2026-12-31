@@ -1,6 +1,6 @@
 #!/bin/bash
 # Configure or teardown ConnectX-7 hardware NIC hairpin forwarding on a 4x DGX Spark ring
-# to enable direct 1-hop opposite-rank RoCE v2 RDMA (DSGB10_RING_DIRECT=3 + DSGB10_RING_RSBAL=1)
+# to enable direct 1-hop opposite-rank RoCE v2 RDMA (SPARK_TP4_RING_DIRECT=3 + SPARK_TP4_RING_RSBAL=1)
 # at ~2.3 us 2-hop latency, 13.0 GB/s per domain, and 0% CPU relay overhead.
 #
 # Architecture:

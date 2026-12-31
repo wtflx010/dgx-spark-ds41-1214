@@ -300,7 +300,7 @@ __device__ __forceinline__ void decode_fp8_tile(const GemmArgs& a, int BM, int B
 
 static inline void choose_fp8_swz(GemmArgs& a, int ntiles, int BN, int epi) {
   static const int on = [] {
-    const char* e = std::getenv("DSGB10_PF_FP8_SWZ");
+    const char* e = std::getenv("SPARK_TP4_PF_FP8_SWZ");
     return e ? std::atoi(e) : 1;
   }();
   const size_t w_bytes = (size_t)ntiles * BN * a.K;
@@ -1573,7 +1573,7 @@ constexpr int kW73MaxParts = 8;
 inline int w73_w2_nparts(int M, bool is_w73) {
   if (!is_w73 || M < 4096) return 1;
   static const int env = [] {
-    const char* e = std::getenv("DSGB10_W73_W2_PARTS");
+    const char* e = std::getenv("SPARK_TP4_W73_W2_PARTS");
     return (e && *e) ? std::atoi(e) : 0;
   }();
   if (env >= 1) return std::min(env, kW73MaxParts);
@@ -2004,7 +2004,7 @@ __global__ void __launch_bounds__(128) k_moe_up_p(MoePArgs a) {
   }
 }
 
-// Quantize BF16 [M][K] into lane-matched MXFP4 [M][K/2] + ue8m0 [M][K/32] (for DSGB10_PF_MOE_FP4=1).
+// Quantize BF16 [M][K] into lane-matched MXFP4 [M][K/2] + ue8m0 [M][K/32] (for SPARK_TP4_PF_MOE_FP4=1).
 __global__ void __launch_bounds__(128) k_quant_mxf4_perm(const __nv_bfloat16* __restrict__ x, int M, int K,
                                                          uint8_t* __restrict__ xq4, uint8_t* __restrict__ xs4) {
   pdl_launch_dependents();
@@ -2022,7 +2022,7 @@ __global__ void __launch_bounds__(128) k_quant_mxf4_perm(const __nv_bfloat16* __
   }
 }
 
-// Blackwell native 488-TFLOPS MXFP4 x MXFP4 up+SwiGLU kernel (DSGB10_PF_MOE_FP4=1).
+// Blackwell native 488-TFLOPS MXFP4 x MXFP4 up+SwiGLU kernel (SPARK_TP4_PF_MOE_FP4=1).
 // Reads lane-matched MXFP4 activations [M][kDimP/2] + scales [M][kKB1P], writes lane-matched MXFP4 hq [P][kInterP/2].
 template <int KU, bool H, bool CS = false>
 __global__ void __launch_bounds__(128, KU == 1 ? 4 : 2) k_moe_up_p_fp4(MoePArgs a) {
@@ -3501,7 +3501,7 @@ __global__ void __launch_bounds__(128) k_moe_down_g_at(MoePArgs a, void* __restr
   }
 }
 
-// Blackwell native 488-TFLOPS MXFP4 x MXFP4 atomic-strip down kernel (DSGB10_PF_MOE_FP4=1).
+// Blackwell native 488-TFLOPS MXFP4 x MXFP4 atomic-strip down kernel (SPARK_TP4_PF_MOE_FP4=1).
 // Stride 304 = 288 + 16 B (76 banks = 12 mod 32) gives 0 shared-memory bank conflicts and halves SMEM (20.9 KB).
 constexpr int kInterP4 = kInterP / 2;
 constexpr int kDownAtFp4Ld = kInterP4 + 16;  // 304 bytes
@@ -4526,7 +4526,7 @@ struct MoePWs {
 
 MoePWs carve(void* base, int M, int E) {
   static const bool w73_env = [] {
-    const char* e = std::getenv("DSGB10_MOE_W73");
+    const char* e = std::getenv("SPARK_TP4_MOE_W73");
     return e && std::atoi(e) != 0;
   }();
   const size_t P = (size_t)M * kTopK, maxt = E + P / 16 + 1;
@@ -4606,7 +4606,7 @@ constexpr bool kPfMoeDownTmaAuto = false;
 
 static inline bool pf_fp8_ws128_on() {
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_PF_FP8_WS128");
+    const char* e = std::getenv("SPARK_TP4_PF_FP8_WS128");
     return !e || !*e || std::atoi(e) != 0;
   }();
   return on;
@@ -4770,7 +4770,7 @@ void gemm_fp8_any(const uint8_t* xq, const uint8_t* xs, int M, const Fp8Seg* seg
   a.tile0[0] = 0;
   for (int i = 0; i < nseg; ++i) a.tile0[i + 1] = a.tile0[i] + segs[i].N / bn;
   const int nt = a.tile0[nseg];
-  static const int bm32_maxm = getenv("DSGB10_PF_FP8_BM32_MAXM") ? atoi(getenv("DSGB10_PF_FP8_BM32_MAXM")) : 0;
+  static const int bm32_maxm = getenv("SPARK_TP4_PF_FP8_BM32_MAXM") ? atoi(getenv("SPARK_TP4_PF_FP8_BM32_MAXM")) : 0;
   if (M <= bm32_maxm && v == 0 && bn == 128 && nt < 96) {
     a.tile0[0] = 0;
     for (int i = 0; i < nseg; ++i) a.tile0[i + 1] = a.tile0[i] + segs[i].N / 64;
@@ -4796,7 +4796,7 @@ void gemm_fp8_any(const uint8_t* xq, const uint8_t* xs, int M, const Fp8Seg* seg
   else if (v == 3) launch_gemm_fp8<256, 128, 64, 64, 3, kEpiBf16>(a, nt, st);
   else if (v == 4) launch_gemm_fp8<128, 128, 64, 32, 4, kEpiBf16>(a, nt, st);
   else {
-    // Wave 4P empirical default: TMA (A2D + B4D + STSM) ON for M >= 1024 when DSGB10_PF_TMA is unset.
+    // Wave 4P empirical default: TMA (A2D + B4D + STSM) ON for M >= 1024 when SPARK_TP4_PF_TMA is unset.
     const int tm = pf_tma_mode();
     if (a.nseg == 1) {
       const bool use_tma = (tm == 1) || (tm < 0 && a.M >= 1024);
@@ -4818,7 +4818,7 @@ int g_pf_moe_tma_override = -1;
 int pf_tma_mode() {
   if (g_pf_tma_override >= 0) return g_pf_tma_override;
   static const int env_mode = [] {
-    const char* e = std::getenv("DSGB10_PF_TMA");
+    const char* e = std::getenv("SPARK_TP4_PF_TMA");
     if (!e || !*e) return -1;
     const int v = std::atoi(e);
     return v < 0 ? -1 : (v != 0 ? 1 : 0);
@@ -4831,7 +4831,7 @@ void set_pf_tma_override(int mode) { g_pf_tma_override = mode; }
 int pf_moe_tma_mode() {
   if (g_pf_moe_tma_override >= 0) return g_pf_moe_tma_override;
   static const int env_mode = [] {
-    const char* e = std::getenv("DSGB10_PF_MOE_TMA");
+    const char* e = std::getenv("SPARK_TP4_PF_MOE_TMA");
     if (!e || !*e) return -1;
     const int v = std::atoi(e);
     return v < 0 ? -1 : (v != 0 ? 1 : 0);
@@ -5121,9 +5121,9 @@ void pf_apply(const std::string& text) {
     else if (name == "sh") sh = v >= 0 ? v : 256;
     else if (name == "small") gate = sh = v >= 0 ? v : 256;
     else if (name == "down") down = v >= 0 ? v : 4096;
-    else die("DSGB10_PF_TUNE: unknown item '%s' (hc, gate, sh, small, down)", tok.c_str());
+    else die("SPARK_TP4_PF_TUNE: unknown item '%s' (hc, gate, sh, small, down)", tok.c_str());
   }
-  if (hc > 512) die("DSGB10_PF_TUNE: hc=%d (at most 512 rows a rank)", hc);
+  if (hc > 512) die("SPARK_TP4_PF_TUNE: hc=%d (at most 512 rows a rank)", hc);
   g_tune.gate_m = gate, g_tune.sh_m = sh, g_tune.down_m = down;
   hc_boundary_split(hc, 0);
   std::fprintf(stderr, "pf: rank %d: prefill tuning hc %d gate %d sh %d down %d\n", g_pf_rank, hc, gate, sh, down);
@@ -5132,7 +5132,7 @@ void pf_apply(const std::string& text) {
 
 void prefill_tune_env(int rank) {
   g_pf_rank = rank;
-  const char* e = std::getenv("DSGB10_PF_TUNE");
+  const char* e = std::getenv("SPARK_TP4_PF_TUNE");
   if (!e || !*e) return;
   if (*e == '@') {
     g_pf_file = e + 1;
@@ -5195,7 +5195,7 @@ void quant_mxf4_perm_p(const __nv_bfloat16* x, int M, int K, uint8_t* xq4, uint8
 
 void moe_prefill_down_at(void* ws, int M, int E, const MoeWeights& w, void* y_strip, bool bf16_strip, int col0,
                          int cols, cudaStream_t st, bool fp4_act) {
-  if (w.w73) die("moe_prefill_down_at: DSGB10_MOE_W73=1 uses moe_prefill_w73_down_rs/flat");
+  if (w.w73) die("moe_prefill_down_at: SPARK_TP4_MOE_W73=1 uses moe_prefill_w73_down_rs/flat");
   if (col0 % 128 || cols % 128 || cols < 128 || col0 + cols > kDimP || cols > 1280)
     die("moe_prefill_down_at: columns %d +%d", col0, cols);
   const MoePWs b = carve(ws, M, E);
@@ -5209,7 +5209,7 @@ void moe_prefill_down_at(void* ws, int M, int E, const MoeWeights& w, void* y_st
   using K = void (*)(MoePArgs, void*, int);
   if (fp4_act) {
     if (bf16_strip) {
-      static const bool use_reg = !std::getenv("DSGB10_PF_DOWN_REG") || std::atoi(std::getenv("DSGB10_PF_DOWN_REG")) != 0;
+      static const bool use_reg = !std::getenv("SPARK_TP4_PF_DOWN_REG") || std::atoi(std::getenv("SPARK_TP4_PF_DOWN_REG")) != 0;
       if (use_reg && M >= 1024) {
         const int maxt256 = E + P / 256 + 1;
         a.ntiles = b.ntiles256;
@@ -5264,7 +5264,7 @@ void moe_prefill_down_at(void* ws, int M, int E, const MoeWeights& w, void* y_st
   }
   if (!bf16_strip) {
     static const bool use_down_reg_fp8 =
-        !std::getenv("DSGB10_PF_DOWN_REG_FP8") || std::atoi(std::getenv("DSGB10_PF_DOWN_REG_FP8")) != 0;
+        !std::getenv("SPARK_TP4_PF_DOWN_REG_FP8") || std::atoi(std::getenv("SPARK_TP4_PF_DOWN_REG_FP8")) != 0;
     if (use_down_reg_fp8 && M >= 1024) {
       const int maxt256 = E + P / 256 + 1;
       a.ntiles = b.ntiles256;
@@ -5298,7 +5298,7 @@ void moe_strip_rs(const comm::DevChannel& ch, void* ws, const void* y_strip, boo
   blocks = blocks < 1 ? 1 : blocks > 48 ? 48 : blocks;
   const uint32_t piece = (ch.cap / 4) & ~127u;
   static const bool zero_on_consume = [] {
-    const char* e = std::getenv("DSGB10_PF_ZERO_ON_CONSUME");
+    const char* e = std::getenv("SPARK_TP4_PF_ZERO_ON_CONSUME");
     return e && std::atoi(e) != 0;
   }();
   if (zero_on_consume) {
@@ -5394,7 +5394,7 @@ void moe_prefill_sliced(const uint8_t* xq, const uint8_t* xs, int M, const int* 
                         int ag_q) {
   if (w.w73) {
     if (cfg.fp4_act)
-      die("moe_prefill: DSGB10_MOE_W73=1 does not support PF_MOE_FP4=1 (--turbo requires DSGB10_MOE_W73=0)");
+      die("moe_prefill: SPARK_TP4_MOE_W73=1 does not support PF_MOE_FP4=1 (--turbo requires SPARK_TP4_MOE_W73=0)");
 
   }
   if (M < 1 || E < kTopK || E > 1024) die("moe_prefill: M=%d E=%d", M, E);
@@ -5476,13 +5476,13 @@ void moe_prefill_sliced(const uint8_t* xq, const uint8_t* xs, int M, const int* 
   const bool cs13 = w.c1.code && w.c3.code, cs2 = w.c2.code != nullptr;
   if (!cs13) need_scales(w.s1, "the prefill's moe_up");
   if (!cs2) need_scales(w.s2, "the prefill's moe_down");
-  static const int pf_up_ku = std::getenv("DSGB10_PF_UP_KU") ? std::atoi(std::getenv("DSGB10_PF_UP_KU")) : 4;
+  static const int pf_up_ku = std::getenv("SPARK_TP4_PF_UP_KU") ? std::atoi(std::getenv("SPARK_TP4_PF_UP_KU")) : 4;
   if (cfg.phases & 4) {
     if (w.w73) {
       w73::launch_w13_64x192(w, E, xq, xs, M, b.tiles, b.ntiles, b.perm_tok, b.perm_w, b.hq, b.hs, b.w13_claim, st,
                              ag_s > 1 ? 4 * ag_q : M);
     } else if (cfg.fp4_act) {
-      static const bool use_up128 = !std::getenv("DSGB10_PF_UP_128R") || std::atoi(std::getenv("DSGB10_PF_UP_128R")) != 0;
+      static const bool use_up128 = !std::getenv("SPARK_TP4_PF_UP_128R") || std::atoi(std::getenv("SPARK_TP4_PF_UP_128R")) != 0;
       if (use_up128 && pf_up_ku != 2 && M >= 1024) {
         const int maxt128 = E + P / 128 + 1;
         MoePArgs a128 = a;

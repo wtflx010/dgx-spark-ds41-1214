@@ -88,7 +88,7 @@ struct A2aSeg {
 constexpr int kMaxA2aSegs = 4;
 void alltoall_rows(const DevChannel& ch, const A2aSeg* segs, int nseg, int rows, cudaStream_t st, int blocks = 32);
 
-#ifdef DSGB10_COMM_TEST_HOOKS
+#ifdef SPARK_TP4_COMM_TEST_HOOKS
 // Test only (ring_test's copy of this library; compiled out of the engine): for the launches that follow on st,
 // block `block` of every pipelined reduce-scatter, all-to-all and multi-buffer all-gather stalls for ns after
 // posting piece i + 1 and before reading piece i, at i = piece (negative: npieces - 4, where the short last

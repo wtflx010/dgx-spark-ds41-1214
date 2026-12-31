@@ -11,7 +11,7 @@ import json
 import statistics as st
 import sys
 
-A = (sys.argv[1] if len(sys.argv) > 1 else '/data/dsgb10/bench/ttft/ana').rstrip('/') + '/'
+A = (sys.argv[1] if len(sys.argv) > 1 else '/data/spark_tp4/bench/ttft/ana').rstrip('/') + '/'
 PH = sys.argv[2] if len(sys.argv) > 2 else 'long'
 BW = 235e9
 CAT = {

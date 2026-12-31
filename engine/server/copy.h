@@ -4,33 +4,33 @@
 // module's are, so they change which rows a step runs, never a token. Host-only and deterministic: every rank runs
 // the same matcher over the same tokens and so writes the same StepIn.
 //
-// Knobs (environment, read once; the same on every rank). DSGB10_COPY=1 turns the feature on; unset or 0: nothing
+// Knobs (environment, read once; the same on every rank). SPARK_TP4_COPY=1 turns the feature on; unset or 0: nothing
 // below is used and the engine's steps are the ones of before.
-//   DSGB10_COPY_ROWS=R     rows of a step, at most, when one request decodes and copies (default 16: the decode
+//   SPARK_TP4_COPY_ROWS=R     rows of a step, at most, when one request decodes and copies (default 16: the decode
 //                          kernels' steps; past 16 the step runs the wide body, whose rows differ from theirs by ulps)
-//   DSGB10_COPY_SHARED=R   the same when several requests share the step (default: COPY_ROWS)
-//   DSGB10_COPY_MATCH=M    tokens that must match before a copy is offered (default 8)
-//   DSGB10_COPY_N0=N       drafts of the first copy step (default 15); each copy accepted whole doubles it (+1)
-//   DSGB10_COPY_RESET=0|1  after a rejected copy: back to N0 (0, default) or half the width (1)
-//   DSGB10_COPY_MODE=0|1   1: only when the draft module's own gated drafts agree with the copy
-//   DSGB10_COPY_ENTER=M    one request alone: matched tokens that move it to copy steps (default 16)
-//   DSGB10_COPY_EXIT=S     one request alone: steps without a copy that move it back (default 24)
-//   DSGB10_COPY_BACKOFF=0|1 1 (default): every copy in a row that was not accepted whole doubles the match the next
+//   SPARK_TP4_COPY_SHARED=R   the same when several requests share the step (default: COPY_ROWS)
+//   SPARK_TP4_COPY_MATCH=M    tokens that must match before a copy is offered (default 8)
+//   SPARK_TP4_COPY_N0=N       drafts of the first copy step (default 15); each copy accepted whole doubles it (+1)
+//   SPARK_TP4_COPY_RESET=0|1  after a rejected copy: back to N0 (0, default) or half the width (1)
+//   SPARK_TP4_COPY_MODE=0|1   1: only when the draft module's own gated drafts agree with the copy
+//   SPARK_TP4_COPY_ENTER=M    one request alone: matched tokens that move it to copy steps (default 16)
+//   SPARK_TP4_COPY_EXIT=S     one request alone: steps without a copy that move it back (default 24)
+//   SPARK_TP4_COPY_BACKOFF=0|1 1 (default): every copy in a row that was not accepted whole doubles the match the next
 //                          one needs (up to 8x); a copy accepted whole resets it. Text that only half repeats a
 //                          source (numbered lines, reformatted code) then stops paying for rejected rows.
-//   DSGB10_COPY_MINTOK=N   a reply's first N tokens never copy (default 0): short tool-call turns stay in the
+//   SPARK_TP4_COPY_MINTOK=N   a reply's first N tokens never copy (default 0): short tool-call turns stay in the
 //                          speculative loop and pay for no change of step kind
-//   DSGB10_COPY_SW=1       copy drafts (docs/copy.md), one request alone: (a) a change of step kind waits for the step
+//   SPARK_TP4_COPY_SW=1       copy drafts (docs/copy.md), one request alone: (a) a change of step kind waits for the step
 //                          already queued and uses its tokens, and feeds no token twice (before: the queued step's
 //                          tokens were dropped and one more step fed the last token); (b) a visit to copy steps that
 //                          has not yet had COPY_ENTER copied tokens accepted ends at its first step without a copy
 //                          (a productive one after COPY_EXIT such steps, as before); (c) every visit that ends
 //                          unproductive doubles the match the next one needs (up to 8x), a productive one resets it.
 //                          0 (default): the behaviour of before
-//   DSGB10_COPY_DELTA=1    copy drafts: a request's prompt goes to the other ranks from the first token their history of
+//   SPARK_TP4_COPY_DELTA=1    copy drafts: a request's prompt goes to the other ranks from the first token their history of
 //                          the slot does not hold already (at most 3 before the restart point, as without copy
 //                          drafts), with a hash of what is not sent; 0 (default): from position 0
-//   DSGB10_COPY_LOG=1      a line per request on rank 0's stderr
+//   SPARK_TP4_COPY_LOG=1      a line per request on rank 0's stderr
 #pragma once
 #include <algorithm>
 #include <cstdint>
@@ -57,39 +57,39 @@ struct CopyKnobs {
   static const CopyKnobs& get() {
     static const CopyKnobs k = [] {
       CopyKnobs c;
-      c.on = env("DSGB10_COPY", 0) > 0;
-      c.rows = std::max(2, env("DSGB10_COPY_ROWS", 16));
-      // DSGB10_COPY_SHARED=0: no copy window in a step that holds two or more requests (a copy adds rows to the
-      // shared step, and DSGB10_OEA's re-routing then couples the other requests' experts to them: their texts change)
-      c.shared = env("DSGB10_COPY_SHARED", c.rows);
+      c.on = env("SPARK_TP4_COPY", 0) > 0;
+      c.rows = std::max(2, env("SPARK_TP4_COPY_ROWS", 16));
+      // SPARK_TP4_COPY_SHARED=0: no copy window in a step that holds two or more requests (a copy adds rows to the
+      // shared step, and SPARK_TP4_OEA's re-routing then couples the other requests' experts to them: their texts change)
+      c.shared = env("SPARK_TP4_COPY_SHARED", c.rows);
       if (c.shared != 0) c.shared = std::max(2, c.shared);
-      c.match = std::max(1, env("DSGB10_COPY_MATCH", 8));
-      c.n0 = std::max(1, env("DSGB10_COPY_N0", 15));
-      // Prevent solo copy deadlock when DSGB10_EXACT_SOLO skips 9..16 (copy_fit clamps <=15 -> 7 < nk=8 at DRAFT_MAX=7):
-      // auto-promote default n0 to the smallest exact solo bucket - 1 if user did not explicitly override DSGB10_COPY_N0.
-      if (!getenv("DSGB10_COPY_N0")) {
-        const int xs = env("DSGB10_EXACT_SOLO", 0);
+      c.match = std::max(1, env("SPARK_TP4_COPY_MATCH", 8));
+      c.n0 = std::max(1, env("SPARK_TP4_COPY_N0", 15));
+      // Prevent solo copy deadlock when SPARK_TP4_EXACT_SOLO skips 9..16 (copy_fit clamps <=15 -> 7 < nk=8 at DRAFT_MAX=7):
+      // auto-promote default n0 to the smallest exact solo bucket - 1 if user did not explicitly override SPARK_TP4_COPY_N0.
+      if (!getenv("SPARK_TP4_COPY_N0")) {
+        const int xs = env("SPARK_TP4_EXACT_SOLO", 0);
         if (xs > 0) {
           static constexpr int kWB[8] = {20, 24, 28, 32, 40, 48, 56, 64};
           for (int i = 0; i < 8; ++i)
             if ((xs >> i) & 1) { c.n0 = std::max(c.n0, kWB[i] - 1); break; }
         }
       }
-      c.reset = env("DSGB10_COPY_RESET", 0);
-      c.mode = env("DSGB10_COPY_MODE", 0) != 0 ? 1 : 0;
-      c.shared_match = std::max(1, env("DSGB10_COPY_SHARED_MATCH", c.match));
-      c.shared_mode = env("DSGB10_COPY_SHARED_MODE", c.mode) != 0 ? 1 : 0;
-      c.shared_n0 = std::max(1, env("DSGB10_COPY_SHARED_N0", c.n0));
-      c.enter = std::max(1, env("DSGB10_COPY_ENTER", 16));
-      c.exit = std::max(1, env("DSGB10_COPY_EXIT", 24));
-      c.log = env("DSGB10_COPY_LOG", 0);
-      c.backoff = env("DSGB10_COPY_BACKOFF", 1);
-      c.mintok = std::max(0, env("DSGB10_COPY_MINTOK", 0));
-      c.sw = env("DSGB10_COPY_SW", 0) > 0;
-      c.delta = env("DSGB10_COPY_DELTA", 0) > 0;
-      c.self = env("DSGB10_COPY_SELF", 0) > 0;
-      c.sam = env("DSGB10_COPY_SAM", 0) > 0;
-      c.repo_seed = env("DSGB10_COPY_REPO_SEED", 0) > 0;
+      c.reset = env("SPARK_TP4_COPY_RESET", 0);
+      c.mode = env("SPARK_TP4_COPY_MODE", 0) != 0 ? 1 : 0;
+      c.shared_match = std::max(1, env("SPARK_TP4_COPY_SHARED_MATCH", c.match));
+      c.shared_mode = env("SPARK_TP4_COPY_SHARED_MODE", c.mode) != 0 ? 1 : 0;
+      c.shared_n0 = std::max(1, env("SPARK_TP4_COPY_SHARED_N0", c.n0));
+      c.enter = std::max(1, env("SPARK_TP4_COPY_ENTER", 16));
+      c.exit = std::max(1, env("SPARK_TP4_COPY_EXIT", 24));
+      c.log = env("SPARK_TP4_COPY_LOG", 0);
+      c.backoff = env("SPARK_TP4_COPY_BACKOFF", 1);
+      c.mintok = std::max(0, env("SPARK_TP4_COPY_MINTOK", 0));
+      c.sw = env("SPARK_TP4_COPY_SW", 0) > 0;
+      c.delta = env("SPARK_TP4_COPY_DELTA", 0) > 0;
+      c.self = env("SPARK_TP4_COPY_SELF", 0) > 0;
+      c.sam = env("SPARK_TP4_COPY_SAM", 0) > 0;
+      c.repo_seed = env("SPARK_TP4_COPY_REPO_SEED", 0) > 0;
       return c;
     }();
     return k;
@@ -156,7 +156,7 @@ class CopyIndex {
   int n_ = 0;
 };
 
-// Deterministic O(1)-amortized inline+flat-hash Suffix Automaton (DSGB10_COPY_SAM=1):
+// Deterministic O(1)-amortized inline+flat-hash Suffix Automaton (SPARK_TP4_COPY_SAM=1):
 // - 2 inline edges per State (handles >95% of SAM states in L1 with zero pointer chase) + one flat open-addressed
 //   (state, tok) -> to hash table for degree >= 3 states (root + depth-1 hubs): O(1) lookup, zero per-state heap allocs.
 // - Dual first_endpos / last_endpos (bounded O(1) recency propagation): multi-turn code edits & repeated JSON schemas
@@ -450,7 +450,7 @@ struct CopyCorpus {
 // Forward declaration for hash helper used by CopyRepoSeed.
 inline uint64_t copy_hist_hash(const int32_t* t, int n);
 
-// Wave 5 Track C (DSGB10_COPY_REPO_SEED=1): Immutable process-wide read-only shared corpus/repo suffix
+// Wave 5 Track C (SPARK_TP4_COPY_REPO_SEED=1): Immutable process-wide read-only shared corpus/repo suffix
 // automaton. Built once from a public/repo token buffer and NEVER mutated by any session: every concurrent
 // session holds only a `const CopyCorpus*` and its own private `CopySam::Cursor`, guaranteeing zero
 // cross-session private data leakage by construction.
@@ -458,7 +458,7 @@ class CopyRepoSeed {
  public:
   CopyRepoSeed() {
     if (CopyKnobs::get().repo_seed) {
-      if (const char* path = std::getenv("DSGB10_COPY_REPO_SEED_PATH"); path && *path) (void)load_file(path);
+      if (const char* path = std::getenv("SPARK_TP4_COPY_REPO_SEED_PATH"); path && *path) (void)load_file(path);
     }
   }
   static CopyRepoSeed& global() {
@@ -625,7 +625,7 @@ struct JumpForwardQueue {
 struct CopySrc {
   const CopyCorpus* prompt = nullptr;
   CopyCorpus pred;
-  CopyCorpus self_gen;        // Wave 2 (DSGB10_COPY_SELF): rolling generated tokens (captures <think>->answer & code repeats)
+  CopyCorpus self_gen;        // Wave 2 (SPARK_TP4_COPY_SELF): rolling generated tokens (captures <think>->answer & code repeats)
   std::shared_ptr<const CopyCorpus> repo_pin;  // Wave 5C: immutable shared repo-seed snapshot (zero cross-session writes)
   const CopyCorpus* repo = nullptr;            // read-only shared repo seed pointer (source 3)
   std::vector<int32_t> tail;  // the last tokens of the sequence (kBack at most are read)
@@ -642,7 +642,7 @@ struct CopySrc {
 
   // hist: the sequence before this run (n tokens: the prompt and what was generated before); first: the token the
   // run starts from (at position n); pr: the prediction's tokens (may be empty);
-  // repo_override: optional explicit immutable repo corpus (defaults to CopyRepoSeed::global() if DSGB10_COPY_REPO_SEED=1).
+  // repo_override: optional explicit immutable repo corpus (defaults to CopyRepoSeed::global() if SPARK_TP4_COPY_REPO_SEED=1).
   void init(const CopyCorpus* p, const int32_t* hist, int n, int32_t first, const std::vector<int32_t>& pr,
             const CopyCorpus* repo_override = nullptr) {
     prompt = p;
@@ -786,7 +786,7 @@ struct CopySrc {
   }
 };
 
-// copy drafts (DSGB10_COPY_DELTA): a hash of n token ids (every rank's history of a slot below the first token sent)
+// copy drafts (SPARK_TP4_COPY_DELTA): a hash of n token ids (every rank's history of a slot below the first token sent)
 inline uint64_t copy_hist_hash(const int32_t* t, int n) {
   uint64_t h = 0x9E3779B97F4A7C15ull ^ (uint64_t)n;
   int i = 0;

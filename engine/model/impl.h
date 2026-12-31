@@ -55,19 +55,19 @@ constexpr size_t kEngramSegMax = (size_t)kMaxRows * kEngramCols * kEngramRow;  /
 
 struct LayerW {
   const uint8_t *wqa, *sqa, *wkv, *skv, *wqb, *sqb, *woa, *soa, *wob, *sob;
-  // Wave 4C (DSGB10_DEC_FP4): optional decode-only L3 MXFP4 copies (M <= kLowRows)
+  // Wave 4C (SPARK_TP4_DEC_FP4): optional decode-only L3 MXFP4 copies (M <= kLowRows)
   const uint8_t *wqb_4 = nullptr, *sqb_4 = nullptr, *woa_4 = nullptr, *soa_4 = nullptr;
   const uint8_t *wob_4 = nullptr, *sob_4 = nullptr;
-  // Wave 5B (DSGB10_DEC_HADAMARD): optional H_32-rotated decode copies when WIDE_FP4 shares wob/woa
+  // Wave 5B (SPARK_TP4_DEC_HADAMARD): optional H_32-rotated decode copies when WIDE_FP4 shares wob/woa
   const uint8_t *woa_4_had = nullptr, *soa_4_had = nullptr, *wob_4_had = nullptr, *sob_4_had = nullptr;
   uint8_t dec_had_mask = 0;  // bit 1=wob, bit 2=woa, bit 3=wqb
-  // Wave 5 Phase F (DSGB10_FP8X): optional lossless bit-exact compressed FP8 decode weights (owned in Impl::fp8x_allocs)
+  // Wave 5 Phase F (SPARK_TP4_FP8X): optional lossless bit-exact compressed FP8 decode weights (owned in Impl::fp8x_allocs)
   const uint8_t *wqa_x = nullptr, *wkv_x = nullptr, *wqb_x = nullptr, *ix_wqb_x = nullptr;
   const uint8_t *wob_x = nullptr, *gate_8x = nullptr, *gate_bf16x = nullptr;
   const uint8_t *sh_w1x = nullptr, *sh_w3x = nullptr, *sh_w2x = nullptr;
   size_t wqa_x_bytes = 0, wkv_x_bytes = 0, wqb_x_bytes = 0, ix_wqb_x_bytes = 0;
   size_t wob_x_bytes = 0, gate_8x_bytes = 0, gate_bf16x_bytes = 0;
-  // Wave 5 Phase F (DSGB10_AWQ_SCALES): exclusive RMSNorm-folded q_norm for w.wqb_4 on non-indexer layers
+  // Wave 5 Phase F (SPARK_TP4_AWQ_SCALES): exclusive RMSNorm-folded q_norm for w.wqb_4 on non-indexer layers
   // (w.q_norm remains untouched for prefill, wide FP8, ix_wqb, and loop LoRA).
   const bf16* q_norm_awq = nullptr;
   bf16* q_norm_awq_owned = nullptr;
@@ -80,7 +80,7 @@ struct LayerW {
   const bf16* ix_wproj = nullptr;
   // FFN
   uint8_t* gate = nullptr;  // bf16 [384][5120], tile_fp8 layout: every rank's 96 rows, all-gathered at bind
-  uint8_t *gate_8 = nullptr, *gate_8s = nullptr;  // Wave 5C: FP8 L1 decode router gate (DSGB10_DEC_GATE=1, L2..38)
+  uint8_t *gate_8 = nullptr, *gate_8s = nullptr;  // Wave 5C: FP8 L1 decode router gate (SPARK_TP4_DEC_GATE=1, L2..38)
   const float* gate_bias = nullptr;
   const float* gate_bias_vl = nullptr;  // vision: image-span rows' selection bias (nullptr: the file lacks it)
   dsk::MoeWeights moe{};
@@ -133,7 +133,7 @@ struct Prefill;  // prefill.cu's buffers
 struct Store;    // state.cu's sessions
 struct Spec;     // spec.cu's draft module and spec steps
 
-// copy drafts: DSGB10_EXACT_SOLO (model.cu): the wide buckets with an exact body for one-entry steps; g_xbody: such a body
+// copy drafts: SPARK_TP4_EXACT_SOLO (model.cu): the wide buckets with an exact body for one-entry steps; g_xbody: such a body
 // is being captured
 int exact_solo();
 extern bool g_xbody;
@@ -184,12 +184,12 @@ struct Model::Impl {
   float *pm[2], *a_pre, *a_post, *a_comb, *f_post, *f_comb, *hc_chunks, *amix;
   float *ckvf, *cscf, *wproj, *gl, *rwts, *ymoe, *logits, *lgath, *po, *pml;
   uint8_t *yq, *ys, *oq, *os, *o8q = nullptr, *o8s = nullptr, *y4q = nullptr, *y4s = nullptr, *pack;
-  int dec_fp4 = 0;       // DSGB10_DEC_FP4 bitmask: 1=sh, 2=wob, 4=woa, 8=wqb
-  int dec_gate = 0;      // Wave 5C: DSGB10_DEC_GATE=1 (FP8 L1 decode router gate, L2..38)
-  int wide_fp4 = 0;      // Wave 6A: DSGB10_WIDE_FP4 bitmask: 1=wqb, 2=wob(+fp8 woa), 4=gate_8, 8=sh, 16=mxf4 woa
-  int dec_hadamard = 0;  // Wave 5B: DSGB10_DEC_HADAMARD (0=off, 1=all 2|4|8, or bitmask 2=wob,4=woa,8=wqb)
-  uint8_t dec_fp8_mask[kLayers] = {};  // Wave 5B: DSGB10_DEC_FP8_LAYERS per-layer/per-matrix exact-FP8 overrides
-  // Wave 5 Phase F: DSGB10_FP8X lossless FP8 codec state (bounded by DSGB10_FP8X_MAX_MIB, default 2048 MiB/rank)
+  int dec_fp4 = 0;       // SPARK_TP4_DEC_FP4 bitmask: 1=sh, 2=wob, 4=woa, 8=wqb
+  int dec_gate = 0;      // Wave 5C: SPARK_TP4_DEC_GATE=1 (FP8 L1 decode router gate, L2..38)
+  int wide_fp4 = 0;      // Wave 6A: SPARK_TP4_WIDE_FP4 bitmask: 1=wqb, 2=wob(+fp8 woa), 4=gate_8, 8=sh, 16=mxf4 woa
+  int dec_hadamard = 0;  // Wave 5B: SPARK_TP4_DEC_HADAMARD (0=off, 1=all 2|4|8, or bitmask 2=wob,4=woa,8=wqb)
+  uint8_t dec_fp8_mask[kLayers] = {};  // Wave 5B: SPARK_TP4_DEC_FP8_LAYERS per-layer/per-matrix exact-FP8 overrides
+  // Wave 5 Phase F: SPARK_TP4_FP8X lossless FP8 codec state (bounded by SPARK_TP4_FP8X_MAX_MIB, default 2048 MiB/rank)
   bool fp8x_on = false;
   bool gate_bf16x_on = false;
   size_t fp8x_max_bytes = (size_t)2048 << 20;
@@ -199,7 +199,7 @@ struct Model::Impl {
   int fp8x_coded_cnt = 0;
   std::vector<uint8_t*> fp8x_allocs;
   bool try_fp8x_encode(const uint8_t* W8, int N, int K, const uint8_t** X_out, size_t* bytes_out = nullptr);
-  // Wave 5 Phase F: DSGB10_AWQ_DUMP opt-in Rank-0 diagonal activation RMS collector (0 overhead when unset)
+  // Wave 5 Phase F: SPARK_TP4_AWQ_DUMP opt-in Rank-0 diagonal activation RMS collector (0 overhead when unset)
   struct AwqDump {
     bool on = false;
     bool flushed = false;
@@ -235,7 +235,7 @@ struct Model::Impl {
   int pos_group = 1;         // its runs of consecutive rows
   int route_shift = 0;       // Model::set_route_shift (bench)
   int route_group = 1;       // its rows per rotation
-  // DSGB10_GATE_SEP=MODE[,LO,HI]: in steps of LO..HI rows (default 2..4) the MoE's first kernel does not
+  // SPARK_TP4_GATE_SEP=MODE[,LO,HI]: in steps of LO..HI rows (default 2..4) the MoE's first kernel does not
   // start under the router gate's GEMV: MODE 1 launches a no-op kernel between them. 0 / unset: today's launches.
   int gate_sep = 0, gate_sep_lo = 2, gate_sep_hi = 4;
   uint64_t n_done = 0;       // known finished
@@ -297,7 +297,7 @@ struct Model::Impl {
     int32_t pos[kMaxRows] = {}, slot[kMaxRows] = {};
   } late;
 
-  detail::RouteRec* route_ring = nullptr;  // DSGB10_ROUTE_DUMP
+  detail::RouteRec* route_ring = nullptr;  // SPARK_TP4_ROUTE_DUMP
   FILE* route_f = nullptr;
 
   // re-laying weights the file holds in their natural layout (freed after bind)
@@ -315,14 +315,14 @@ struct Model::Impl {
   std::unique_ptr<detail::Spec> spec;
   bool mh_on = false;  // capturing a spec step: main_hidden at the inputs of layers 37-39
   void spec_copy_save(int k, int R, cudaStream_t s);  // copy drafts: a wide spec body keeps kv source k's projections
-  // stack4, the certified head (DSGB10_CERT=1; one-session spec steps whose rows are all greedy without top logprobs):
+  // stack4, the certified head (SPARK_TP4_CERT=1; one-session spec steps whose rows are all greedy without top logprobs):
   // a coarse read of every vocabulary row (the drafter's FP8 copy of the head) with a rigorous bound per row, one
   // cross-rank threshold per step row, and the exact head kernel on the CTAs that the bound cannot exclude. The
   // sampler then finds the token the full head gives (cert_head, model.cu).
   struct Cert {
     bool on = false, sampled = false, check = false, relax_ok = false, wide = false;
-    int force = 0;        // DSGB10_CERT_FORCE=N: every Nth step runs every CTA (the fallback, exercised)
-    float bscale = 1.f;   // DSGB10_CERT_BSCALE: the bound scaled up (more survivors; measurement)
+    int force = 0;        // SPARK_TP4_CERT_FORCE=N: every Nth step runs every CTA (the fallback, exercised)
+    float bscale = 1.f;   // SPARK_TP4_CERT_BSCALE: the bound scaled up (more survivors; measurement)
     const uint8_t *h8 = nullptr, *h8s = nullptr, *h8x = nullptr;  // the FP8 copy, scales, and optional fp8x copy
     float *B = nullptr, *Bw8 = nullptr, *clog = nullptr, *xn = nullptr, *xd = nullptr, *htile = nullptr, *logits2 = nullptr;
     dsk::CertWideRow* wrow = nullptr;

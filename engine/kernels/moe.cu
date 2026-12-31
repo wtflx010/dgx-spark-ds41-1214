@@ -3361,16 +3361,16 @@ static void moe_routed_impl(const uint8_t* xq, const uint8_t* xs, const uint8_t*
     p.sh_had = true;
   }
   p.ctr = cfg.dyn ? reinterpret_cast<int*>(hq + kCtrOff) : nullptr;
-  // night T3: DSGB10_OEA=K0,KP,MINROWS (e.g. 4,12,9) turns batch-aware re-routing on (lossy; off by default)
+  // night T3: SPARK_TP4_OEA=K0,KP,MINROWS (e.g. 4,12,9) turns batch-aware re-routing on (lossy; off by default)
   static const int* oea = [] {
     static int v[3] = {0, 0, 1 << 30};
-    if (const char* e = getenv("DSGB10_OEA")) {
+    if (const char* e = getenv("SPARK_TP4_OEA")) {
       int k0 = 0, kp = 0, mr = 0;
       if (sscanf(e, "%d,%d,%d", &k0, &kp, &mr) == 3 && k0 >= 1 && k0 < kTopK && kp >= kTopK && kp <= 24 && mr >= 2) {
         v[0] = k0, v[1] = kp, v[2] = mr;
-        fprintf(stderr, "moe: DSGB10_OEA re-routing on: keep top %d, prefer the batch's core among top %d, from %d rows\n", k0, kp, mr);
+        fprintf(stderr, "moe: SPARK_TP4_OEA re-routing on: keep top %d, prefer the batch's core among top %d, from %d rows\n", k0, kp, mr);
       } else {
-        die("DSGB10_OEA=%s: K0,KP,MINROWS with 1 <= K0 < 6, 6 <= KP <= 16, MINROWS >= 2", e);
+        die("SPARK_TP4_OEA=%s: K0,KP,MINROWS with 1 <= K0 < 6, 6 <= KP <= 16, MINROWS >= 2", e);
       }
     }
     return v;
@@ -3386,25 +3386,25 @@ static void moe_routed_impl(const uint8_t* xq, const uint8_t* xs, const uint8_t*
   };
   static const PruneCfg prune = [] {
     PruneCfg r{0.f, kTopK, 0.f, kTopK, 0};
-    if (const char* e = getenv("DSGB10_MOE_PRUNE")) {
+    if (const char* e = getenv("SPARK_TP4_MOE_PRUNE")) {
       const int n = sscanf(e, "%f,%d,%f,%d,%d", &r.tau, &r.mink, &r.sing_tau, &r.sing_mink, &r.sing_row0);
       if (n >= 2 && r.tau >= 0.f && r.tau <= 1.f && r.mink >= 1 && r.mink <= kTopK) {
         if (r.sing_mink < 1) r.sing_mink = 1;
         if (r.sing_mink > kTopK) r.sing_mink = kTopK;
-        fprintf(stderr, "moe: DSGB10_MOE_PRUNE on: tau=%.3f mink=%d sing_tau=%.3f sing_mink=%d sing_row0=%d\n",
+        fprintf(stderr, "moe: SPARK_TP4_MOE_PRUNE on: tau=%.3f mink=%d sing_tau=%.3f sing_mink=%d sing_row0=%d\n",
                 r.tau, r.mink, r.sing_tau, r.sing_mink, r.sing_row0);
       } else {
-        die("DSGB10_MOE_PRUNE=%s: expected TAU,MINK[,SING_TAU,SING_MINK[,SING_ROW0]]", e);
+        die("SPARK_TP4_MOE_PRUNE=%s: expected TAU,MINK[,SING_TAU,SING_MINK[,SING_ROW0]]", e);
       }
     }
     return r;
   }();
   static const bool dsml_exact = [] {
-    const char* e = getenv("DSGB10_DSML_EXACT");
+    const char* e = getenv("SPARK_TP4_DSML_EXACT");
     return !e || atoi(e) != 0;
   }();
   static const bool think_exact = [] {
-    const char* e = getenv("DSGB10_THINK_EXACT");
+    const char* e = getenv("SPARK_TP4_THINK_EXACT");
     int v = e ? atoi(e) : 1;
     return (v & 2) != 0;
   }();
@@ -3420,12 +3420,12 @@ static void moe_routed_impl(const uint8_t* xq, const uint8_t* xs, const uint8_t*
     p.dsml_guard = dsml_exact;
     p.think_guard = think_exact;
     static const int dmk = [] {
-      const char* e = getenv("DSGB10_DSML_PRUNE_MINK");
+      const char* e = getenv("SPARK_TP4_DSML_PRUNE_MINK");
       int v = e ? atoi(e) : kTopK;
       return v < 1 ? 1 : v > kTopK ? kTopK : v;
     }();
     static const int tmk = [] {
-      const char* e = getenv("DSGB10_THINK_MINK");
+      const char* e = getenv("SPARK_TP4_THINK_MINK");
       int v = e ? atoi(e) : 3;
       return v < 1 ? 1 : v > kTopK ? kTopK : v;
     }();

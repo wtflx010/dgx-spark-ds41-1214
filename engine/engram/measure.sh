@@ -1,15 +1,15 @@
 #!/bin/bash
 # Engram measurements on one box (docs/engram.md):
 #   measure.sh <rank> <shard-dir> <checkpoint-dir> [read-batch=1]
-# Binaries in ~/dsgb10/bin/engram, hash map and token streams in ~/dsgb10/engram. Run detached:
-#   setsid bash measure.sh 3 ~/dsgb10/engram ~/DeepSeek-V4.1-Flash-1214 8 \
-#     > ~/dsgb10/logs/engram-measure.log 2>&1 < /dev/null &
+# Binaries in ~/spark_tp4/bin/engram, hash map and token streams in ~/spark_tp4/engram. Run detached:
+#   setsid bash measure.sh 3 ~/spark_tp4/engram ~/DeepSeek-V4.1-Flash-1214 8 \
+#     > ~/spark_tp4/logs/engram-measure.log 2>&1 < /dev/null &
 r=$1
 S=$2
 CK=$3
 b=${4:-1}
-B=~/dsgb10/bin/engram
-D=~/dsgb10/engram
+B=~/spark_tp4/bin/engram
+D=~/spark_tp4/engram
 echo "== $(hostname) rank $r read batch $b $(date -Is)"
 cat /sys/class/nvme/nvme0/model
 for f in apst_primary_timeout_ms apst_secondary_timeout_ms default_ps_max_latency_us; do

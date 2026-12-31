@@ -1,6 +1,6 @@
 add_library(dsmodel STATIC model.cu ops.cu fused.cu sample.cu prefill.cu state.cu spec.cu wave_probe.cu spill.cpp loop.cu live_kv.cpp vmm.cpp)
 target_include_directories(dsmodel PUBLIC ${CMAKE_SOURCE_DIR})
-target_link_libraries(dsmodel PUBLIC dsattn dsk_kernels dsgb10_comm engram dsw_loader dspark)
+target_link_libraries(dsmodel PUBLIC dsattn dsk_kernels spark_tp4_comm engram dsw_loader dspark)
 
 add_executable(coll_tests tests/coll_tests.cu)
 target_include_directories(coll_tests PRIVATE ${CMAKE_SOURCE_DIR}/attn/tests)
@@ -28,7 +28,7 @@ target_include_directories(wave1f_invariants_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(wave1f_invariants_test dsk_kernels dsattn engram)
 
 # Wave 2 adversarial formal invariant & real-GPU property suite (1M sub-linear indexer + top-2048,
-# DSGB10_THINK_EXACT=7 / DSML routing across R=3..224, WIDE_FP4 / DEC_FP4_SKIP=2 odd-row & dequant
+# SPARK_TP4_THINK_EXACT=7 / DSML routing across R=3..224, WIDE_FP4 / DEC_FP4_SKIP=2 odd-row & dequant
 # bounds, 224-slot poisoned KV/indexer isolation, zero-WAR-race & PDL stress)
 add_executable(wave2_invariants_test tests/wave2_invariants_test.cu)
 target_include_directories(wave2_invariants_test PRIVATE ${CMAKE_SOURCE_DIR})
@@ -49,17 +49,17 @@ target_link_libraries(wave3b_invariants_test dsmodel dsk_kernels dsattn)
 # collectives parity via kLoopProxy + 4 KiB wrap-around, 4-rank 2-hop bcast_host, Bug #14C + tail_snap + 224-slot)
 add_executable(wave4_invariants_test tests/wave4_invariants_test.cu)
 target_include_directories(wave4_invariants_test PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(wave4_invariants_test dsgb10_comm)
+target_link_libraries(wave4_invariants_test spark_tp4_comm)
 
 add_executable(loop_parity_test tests/loop_parity_test.cu)
 target_include_directories(loop_parity_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(loop_parity_test dsmodel)
 
-# Profiling builds (-DDSGB10_NVTX=ON): NVTX ranges per turn, chunk, layer and part for nsys (model/nvtx.h),
-# and DSGB10_ROUTE_DUMP (model/prefill.cu). The ranges cost nothing without a profiler attached.
-option(DSGB10_NVTX "NVTX ranges in the model and the server, for nsys" OFF)
-if(DSGB10_NVTX)
-  target_compile_definitions(dsmodel PUBLIC DSGB10_NVTX)
+# Profiling builds (-DSPARK_TP4_NVTX=ON): NVTX ranges per turn, chunk, layer and part for nsys (model/nvtx.h),
+# and SPARK_TP4_ROUTE_DUMP (model/prefill.cu). The ranges cost nothing without a profiler attached.
+option(SPARK_TP4_NVTX "NVTX ranges in the model and the server, for nsys" OFF)
+if(SPARK_TP4_NVTX)
+  target_compile_definitions(dsmodel PUBLIC SPARK_TP4_NVTX)
 endif()
 
 # Wave 5A/5B/5C formal GPU fidelity, soundness & lossless speed invariant suites
@@ -82,7 +82,7 @@ target_link_libraries(wave5f_fp8x_awq_test dsmodel dsk_kernels dsattn)
 
 add_executable(wave5g_fused_kvpf_test tests/wave5g_fused_kvpf_test.cu)
 target_include_directories(wave5g_fused_kvpf_test PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(wave5g_fused_kvpf_test dsmodel dsgb10_comm dsk_kernels dsattn)
+target_link_libraries(wave5g_fused_kvpf_test dsmodel spark_tp4_comm dsk_kernels dsattn)
 
 add_executable(wave5h_ecospec_jf_test tests/wave5h_ecospec_jf_test.cu)
 target_include_directories(wave5h_ecospec_jf_test PRIVATE ${CMAKE_SOURCE_DIR})
@@ -93,7 +93,7 @@ target_include_directories(wave5k_ced_shhad_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(wave5k_ced_shhad_test dsmodel dsk_kernels dsattn)
 add_executable(wave5l_wide_speed_test tests/wave5l_wide_speed_test.cu)
 target_include_directories(wave5l_wide_speed_test PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(wave5l_wide_speed_test dsmodel dsgb10_comm dsk_kernels dsattn engram)
+target_link_libraries(wave5l_wide_speed_test dsmodel spark_tp4_comm dsk_kernels dsattn engram)
 # Wave 5N: real-GPU sample.cu solo/wide vocab bitset masking, all-zero fallback & protocol codec invariants
 add_executable(wave5n_mask_prewarm_test tests/wave5n_mask_prewarm_test.cu)
 target_include_directories(wave5n_mask_prewarm_test PRIVATE ${CMAKE_SOURCE_DIR})

@@ -3,11 +3,11 @@
 
 Runs anywhere with Python 3.10+ (encoding.py has no dependencies), e.g. in the canary-roce image:
 
-    docker run --rm -v $PWD/ref/encoding:/enc:ro -v $PWD/frontend:/work:ro -v ~/dsgb10-data/frontend:/out \\
+    docker run --rm -v $PWD/ref/encoding:/enc:ro -v $PWD/frontend:/work:ro -v ~/spark_tp4-data/frontend:/out \\
         --entrypoint /opt/sglang/bin/python3 dsv41-4x-spark:canary-roce /work/tools/gen_encoding_cases.py
 
 ENC (default /enc) is the encoding/ directory to follow: ref/encoding for DeepSeek-V4.1-Flash, or
-ref/encoding-1017 for DeepSeek-V4.1-Flash-1017, whose cases need `dsfront enccheck FILE --encoding 1017`.
+ref/encoding-1017 for DeepSeek-V4.1-Flash-1017, whose cases need `spark-tp4-front enccheck FILE --encoding 1017`.
 Against 1017's the suite also covers tool namespaces, tool results that do not start a turn and tool
 messages' own content blocks; V4.1's cases are the same as before.
 

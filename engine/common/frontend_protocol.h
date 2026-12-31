@@ -9,7 +9,7 @@
 namespace fe {
 
 constexpr uint32_t kVersion = 1;
-constexpr const char* kDefaultSocket = "/tmp/dsgb10-engine.sock";
+constexpr const char* kDefaultSocket = "/tmp/spark_tp4-engine.sock";
 
 enum MsgType : uint16_t {
   // front-end -> rank 0

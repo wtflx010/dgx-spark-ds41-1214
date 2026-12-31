@@ -63,10 +63,10 @@ how often rows come back differs a lot: bigrams repeat far more than 4-grams (hi
 
 | Rank | Box | Shards | SSD |
 |---|---|---|---|
-| 0 | rank 0 | `~/dsgb10/engram/` | ESL01TBTLCZ, PCIe 4 x4 |
-| 1 | rank 1 | `~/dsgb10/engram/` | ESL01TBTLCZ, PCIe 4 x4 |
-| 2 | rank 2 | `~/dsgb10/engram/` | Samsung PM9C1a (MZALC4T0HBL1), PCIe 5 x4 |
-| 3 | rank 3 | `~/dsgb10/engram/` | Samsung PM9C1a (MZALC4T0HBL1), PCIe 5 x4 |
+| 0 | rank 0 | `~/spark_tp4/engram/` | ESL01TBTLCZ, PCIe 4 x4 |
+| 1 | rank 1 | `~/spark_tp4/engram/` | ESL01TBTLCZ, PCIe 4 x4 |
+| 2 | rank 2 | `~/spark_tp4/engram/` | Samsung PM9C1a (MZALC4T0HBL1), PCIe 5 x4 |
+| 3 | rank 3 | `~/spark_tp4/engram/` | Samsung PM9C1a (MZALC4T0HBL1), PCIe 5 x4 |
 
 `engram_rowcheck`: 3,003 rows of each shard (both layers, all four ranks) equal the checkpoint's
 weight and scale.
@@ -297,7 +297,7 @@ serve both checkpoints. Since reads are not the limit at 10k tok/s, the sharded 
   - `cachesim <map> [split=kit|col] [caps=MiB,…] [from=pos|last] <streams…>`
   - `e2e <map> <rank> <l1> <l14> <stream> [cache-MiB] [spin-us] [cpu] [keepalive-ms] [read-batch]`
 - Data:
-  - rank 0 `/data/dsgb10/engram/`: `engram_hashmap.bin`, `hash_cases.bin`, `streams/{code,prose}.i32`,
+  - rank 0 `/data/spark_tp4/engram/`: `engram_hashmap.bin`, `hash_cases.bin`, `streams/{code,prose}.i32`,
     `golden-long/` and `logs/`.
-  - Workers `~/dsgb10/engram/` (hash map, streams), binaries in
-    `~/dsgb10/bin/engram/`, logs in `~/dsgb10/logs/engram-*.log`.
+  - Workers `~/spark_tp4/engram/` (hash map, streams), binaries in
+    `~/spark_tp4/bin/engram/`, logs in `~/spark_tp4/logs/engram-*.log`.

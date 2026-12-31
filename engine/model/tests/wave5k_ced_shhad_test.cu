@@ -1,9 +1,9 @@
 // Wave 5 Track K real-GPU invariant & fidelity test suite:
-//   1. DSGB10_CED_MIN_SKIP gating predicate (default 0 -> legacy 128/512; 4096 -> exact 40-layer prefill < 4096).
-//   2. DSGB10_CED_PYRAMID taper schedule (512->448->384->320->256), idx_src alignment, exhaustive 4-rank
+//   1. SPARK_TP4_CED_MIN_SKIP gating predicate (default 0 -> legacy 128/512; 4096 -> exact 40-layer prefill < 4096).
+//   2. SPARK_TP4_CED_PYRAMID taper schedule (512->448->384->320->256), idx_src alignment, exhaustive 4-rank
 //      all-to-all / allgather taper index simulation, and synthetic multi-stage replay MSE (>= 2x lower vs flat 128).
-//   3. DSGB10_PF_IDX_TOPK_MIN_SEQ gating (default 16384 -> fast 512 on 4K-16K, scheduled top-k above threshold).
-//   4. Shared-Expert Walsh-Hadamard H_32 (DSGB10_DEC_HADAMARD bit 0):
+//   3. SPARK_TP4_PF_IDX_TOPK_MIN_SEQ gating (default 16384 -> fast 512 on 4K-16K, scheduled top-k above threshold).
+//   4. Shared-Expert Walsh-Hadamard H_32 (SPARK_TP4_DEC_HADAMARD bit 0):
 //      - parse_dec_hadamard (1 -> 15, 14 -> legacy 2|4|8)
 //      - real-GPU silu_mul_mxf4_had (bit-exact when had=false, exact FWHT32 match when had=true)
 //      - real-GPU moe_sh_had across M=1,4,8 (k_moe_up/down) and M=9,12,16 (k_moe_up_r16/down_r16):
@@ -144,12 +144,12 @@ void pack_tile_fp8(const std::vector<float>& W, int N, int K, std::vector<uint8_
 }
 
 void test_ced_min_skip() {
-  std::printf("\n=== 1. DSGB10_CED_MIN_SKIP Predicate ===\n");
+  std::printf("\n=== 1. SPARK_TP4_CED_MIN_SKIP Predicate ===\n");
   using namespace model::detail;
-  expect(parse_ced_min_skip(nullptr) == 0, "unset DSGB10_CED_MIN_SKIP defaults to 0");
-  expect(parse_ced_min_skip("") == 0, "empty DSGB10_CED_MIN_SKIP defaults to 0");
-  expect(parse_ced_min_skip("-50") == 0, "negative DSGB10_CED_MIN_SKIP clamps to 0");
-  expect(parse_ced_min_skip("4096") == 4096, "parses DSGB10_CED_MIN_SKIP=4096");
+  expect(parse_ced_min_skip(nullptr) == 0, "unset SPARK_TP4_CED_MIN_SKIP defaults to 0");
+  expect(parse_ced_min_skip("") == 0, "empty SPARK_TP4_CED_MIN_SKIP defaults to 0");
+  expect(parse_ced_min_skip("-50") == 0, "negative SPARK_TP4_CED_MIN_SKIP clamps to 0");
+  expect(parse_ced_min_skip("4096") == 4096, "parses SPARK_TP4_CED_MIN_SKIP=4096");
   expect(ced_effective_min_len(false, 0) == 128, "flat default min len == 128 (legacy)");
   expect(ced_effective_min_len(true, 0) == 512, "pyramid default min len == 512");
   expect(ced_effective_min_len(false, 4096) == 4096, "flat min_skip=4096 -> 4096");
@@ -169,8 +169,8 @@ void test_ced_min_skip() {
 void test_ced_pyramid() {
   std::printf("\n=== 2. Tapered Pyramid-CED Schedule, Partitioning & Synthetic MSE ===\n");
   using namespace model::detail;
-  expect(!parse_ced_pyramid(nullptr) && !parse_ced_pyramid("0"), "DSGB10_CED_PYRAMID defaults to off");
-  expect(parse_ced_pyramid("1"), "DSGB10_CED_PYRAMID=1 enables pyramid");
+  expect(!parse_ced_pyramid(nullptr) && !parse_ced_pyramid("0"), "SPARK_TP4_CED_PYRAMID defaults to off");
+  expect(parse_ced_pyramid("1"), "SPARK_TP4_CED_PYRAMID=1 enables pyramid");
   expect(ced_final_rows(false) == 128 && ced_final_rows(true) == 256, "final rows 128 (flat) vs 256 (pyramid)");
 
   bool sched_ok = true;
@@ -336,12 +336,12 @@ void test_ced_pyramid() {
 }
 
 void test_idx_topk_min_seq() {
-  std::printf("\n=== 3. DSGB10_PF_IDX_TOPK_MIN_SEQ Gating ===\n");
+  std::printf("\n=== 3. SPARK_TP4_PF_IDX_TOPK_MIN_SEQ Gating ===\n");
   using namespace model::detail;
-  expect(parse_idx_topk_min_seq(nullptr) == 16384, "unset DSGB10_PF_IDX_TOPK_MIN_SEQ defaults to 16384");
-  expect(parse_idx_topk_min_seq("") == 16384, "empty DSGB10_PF_IDX_TOPK_MIN_SEQ defaults to 16384");
-  expect(parse_idx_topk_min_seq("8192") == 8192, "parses DSGB10_PF_IDX_TOPK_MIN_SEQ=8192");
-  expect(parse_idx_topk_min_seq("-100") == 0, "negative DSGB10_PF_IDX_TOPK_MIN_SEQ clamps to 0");
+  expect(parse_idx_topk_min_seq(nullptr) == 16384, "unset SPARK_TP4_PF_IDX_TOPK_MIN_SEQ defaults to 16384");
+  expect(parse_idx_topk_min_seq("") == 16384, "empty SPARK_TP4_PF_IDX_TOPK_MIN_SEQ defaults to 16384");
+  expect(parse_idx_topk_min_seq("8192") == 8192, "parses SPARK_TP4_PF_IDX_TOPK_MIN_SEQ=8192");
+  expect(parse_idx_topk_min_seq("-100") == 0, "negative SPARK_TP4_PF_IDX_TOPK_MIN_SEQ clamps to 0");
   int lk[model::kLayers], sk[model::kIdxSlots], max_k = 0;
   parse_idx_topk_sched("0-11:1536,12-27:3072,28-39:1536", lk, sk, max_k);
   const int min_seq = parse_idx_topk_min_seq(nullptr);
@@ -359,7 +359,7 @@ void test_idx_topk_min_seq() {
     for (int L = 2; L < model::kLayers; ++L)
       if (effective_idx_topk(L, lk[L], seq, min_seq) != lk[L]) ok_hi = false;
   }
-  expect(ok_hi, "seq > 16384 applies DSGB10_PF_IDX_TOPK_SCHED per layer");
+  expect(ok_hi, "seq > 16384 applies SPARK_TP4_PF_IDX_TOPK_SCHED per layer");
   expect(effective_idx_topk(16, lk[16], 16384, 8192) == lk[16] &&
          effective_idx_topk(16, lk[16], 8192, 8192) == model::kIdxTopk,
          "custom min_seq=8192 threshold boundary exact");

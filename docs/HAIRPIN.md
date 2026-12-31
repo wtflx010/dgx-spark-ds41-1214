@@ -1,4 +1,4 @@
-# ConnectX-7 Hardware ASIC Hairpin (`DSGB10_RING_DIRECT=3`)
+# ConnectX-7 Hardware ASIC Hairpin (`SPARK_TP4_RING_DIRECT=3`)
 
 On a switchless 4× DGX Spark ring, adjacent ranks (`0↔1`, `1↔2`, `2↔3`, `3↔0`) communicate in 1 direct hop over 200G RoCEv2, while opposite ranks (`0↔2` and `1↔3`) normally require a CPU relay hop through an intermediate Spark.
 
@@ -10,7 +10,7 @@ This repo's hardware hairpin kit eliminates the CPU relay completely using Conne
 2. **Transit NIC (`networking/setup-nic-hairpin.sh`):** Because EtherType is `0x88b5` (not `0x0800`), the intermediate ConnectX-7 bypasses local RDMA RX steering, matches a hardware-offloaded `tc flower protocol 0x88b5 skip_sw` filter, restores EtherType `0x0800` + rewrites source/destination MACs via `pedit` in silicon, and redirects via an `8192`-deep hardware hairpin queue (`mirred egress redirect`) directly out the sibling port — never touching host DRAM or CPU.
 3. **Receiver NIC:** Receives a standard `0x0800` RoCEv2 packet directly into its opposite-rank Queue Pair.
 
-### Symmetric Domain Split (`DSGB10_RING_DIRECT=3` + `DSGB10_RING_RSBAL=1`)
+### Symmetric Domain Split (`SPARK_TP4_RING_DIRECT=3` + `SPARK_TP4_RING_RSBAL=1`)
 
 - **Domain 0 (`enp1s0f0np0 ↔ enp1s0f1np1`):**
   - `rank 0 ↔ rank 2` hairpinned in hardware on **rank 1**
@@ -28,15 +28,15 @@ Every node hairpins exactly one opposite-rank pair on one domain, keeping all 4 
    ```bash
    bash networking/generate-hairpin-conf.sh ./fleet.conf
    ```
-3. Copy `networking/{setup-nic-hairpin.sh,hairpin.conf,cx7_tx_tag}` to `/opt/dsgb10-hairpin/` (or `~/dsgb10/`) on **all 4 Sparks**.
-4. Bring hairpin UP on **all 4 Sparks** (with sparking stopped):
+3. Copy `networking/{setup-nic-hairpin.sh,hairpin.conf,cx7_tx_tag}` to `/opt/spark_tp4-hairpin/` (or `~/spark_tp4/`) on **all 4 Sparks**.
+4. Bring hairpin UP on **all 4 Sparks** (with spark-tp4 stopped):
    ```bash
-   sudo bash /opt/dsgb10-hairpin/setup-nic-hairpin.sh up
-   sudo bash /opt/dsgb10-hairpin/setup-nic-hairpin.sh status
+   sudo bash /opt/spark_tp4-hairpin/setup-nic-hairpin.sh up
+   sudo bash /opt/spark_tp4-hairpin/setup-nic-hairpin.sh status
    ```
-5. Verify direct opposite-rank RDMA with sparking's `ring_test`:
+5. Verify direct opposite-rank RDMA with spark-tp4's `ring_test`:
    ```bash
-   DSGB10_RING_DIRECT=3 DSGB10_RING_RSBAL=1 FLEET=../fleet.conf \
+   SPARK_TP4_RING_DIRECT=3 SPARK_TP4_RING_RSBAL=1 FLEET=../fleet.conf \
      engine/comm/run4.sh engine/build/comm/ring_test
    ```
 6. Optional: persist across reboots with systemd on all 4 Sparks:
@@ -50,6 +50,6 @@ Every node hairpins exactly one opposite-rank pair on one domain, keeping all 4 
 
 Reversible anytime with zero reboot:
 ```bash
-sudo bash /opt/dsgb10-hairpin/setup-nic-hairpin.sh down
+sudo bash /opt/spark_tp4-hairpin/setup-nic-hairpin.sh down
 ```
 Set `USE_HAIRPIN=0` in `.env` to fall back to standard CPU-relay ring communication.

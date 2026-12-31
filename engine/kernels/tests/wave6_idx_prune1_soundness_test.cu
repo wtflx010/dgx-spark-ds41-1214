@@ -1,5 +1,5 @@
-// Adversarial 0-ULP soundness torture test for DSGB10_PF_IDX_PRUNE=1 (SB256 L2-4 Cauchy-Schwarz).
-// Verifies bit-exact equality (both out_pos AND out_key) vs brute-force DSGB10_PF_IDX_PRUNE=0.
+// Adversarial 0-ULP soundness torture test for SPARK_TP4_PF_IDX_PRUNE=1 (SB256 L2-4 Cauchy-Schwarz).
+// Verifies bit-exact equality (both out_pos AND out_key) vs brute-force SPARK_TP4_PF_IDX_PRUNE=0.
 #include <cuda_runtime.h>
 
 #include <algorithm>
@@ -71,8 +71,8 @@ CaseResult run_case(const char* name, int R, int n, int ratio, int kmax, int bat
   CUDA_CHECK(cudaMemset(gh.p, 0, gh.n * sizeof(uint32_t)));
   CUDA_CHECK(cudaMemset(pos_ref.p, 0xAA, pos_ref.n * sizeof(int)));
   CUDA_CHECK(cudaMemset(key_ref.p, 0xAA, key_ref.n * sizeof(uint16_t)));
-  setenv("DSGB10_PF_IDX_PRUNE", "0", 1);
-  setenv("DSGB10_PF_IDX_NTHRESH", "8192", 1);
+  setenv("SPARK_TP4_PF_IDX_PRUNE", "0", 1);
+  setenv("SPARK_TP4_PF_IDX_NTHRESH", "8192", 1);
   dsk::index_topk_p(q, d_pos.p, R, ratio, ik, n, batch, scratch.p, stride, kmax,
                     pos_ref.p, key_ref.p, nullptr, 0, nullptr, nullptr, 0, gh.p, bmax.p);
   CUDA_CHECK(cudaDeviceSynchronize());
@@ -80,8 +80,8 @@ CaseResult run_case(const char* name, int R, int n, int ratio, int kmax, int bat
   CUDA_CHECK(cudaMemset(gh.p, 0, gh.n * sizeof(uint32_t)));
   CUDA_CHECK(cudaMemset(pos_got.p, 0x55, pos_got.n * sizeof(int)));
   CUDA_CHECK(cudaMemset(key_got.p, 0x55, key_got.n * sizeof(uint16_t)));
-  setenv("DSGB10_PF_IDX_PRUNE", "1", 1);
-  setenv("DSGB10_PF_IDX_NTHRESH", "8192", 1);
+  setenv("SPARK_TP4_PF_IDX_PRUNE", "1", 1);
+  setenv("SPARK_TP4_PF_IDX_NTHRESH", "8192", 1);
   dsk::index_topk_p(q, d_pos.p, R, ratio, ik, n, batch, scratch.p, stride, kmax,
                     pos_got.p, key_got.p, nullptr, 0, nullptr, nullptr, 0, gh.p, bmax.p);
   CUDA_CHECK(cudaDeviceSynchronize());

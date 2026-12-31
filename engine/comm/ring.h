@@ -70,7 +70,7 @@ struct Options {
   // After this long without traffic the proxy backs off progressively instead of spinning, so an
   // idle engine does not burn a core: Tier 1 [backoff, 2s) polls every idle_poll_us (50 us),
   // Tier 2 [2s, 10s) sleeps 250 us, Tier 3 (>= 10s) sleeps 1000 us (20x fewer wakeups).
-  // -1: read DSGB10_RING_IDLE_MS (default 250 ms). 0: always spin.
+  // -1: read SPARK_TP4_RING_IDLE_MS (default 250 ms). 0: always spin.
   int idle_backoff_ms = -1;
   int idle_poll_us = 50;
   bool verbose = false;
@@ -92,7 +92,7 @@ struct Options {
   // connects to the opposite rank and writes its contribution there itself, so no proxy relays anything
   // and the opposite rank's data takes one hop instead of two. The buffers, the six flags, the device
   // side and the order of every sum are unchanged, so results are the same bits. Every rank must agree
-  // (checked at the bootstrap). -1: from the environment (DSGB10_RING_DIRECT=1), off if unset.
+  // (checked at the bootstrap). -1: from the environment (SPARK_TP4_RING_DIRECT=1), off if unset.
   // 2: also send a small contribution (below split_domains_from) to each neighbour as one write and one write of
   // both flags, instead of two halves with a flag each (the halves existed so a relay could start early).
   int direct = -1;
@@ -100,10 +100,10 @@ struct Options {
   // the two PCI domains. 0 (today): the whole quarter on domain 1, so domain 0 carries 0.5 and domain 1 2.5 quarters
   // of a post. 1: each neighbour's quarter in two halves, one per domain (1.5 quarters each). 2: next's quarter on
   // domain 0, prev's on domain 1 (1.5 each, whole messages). Only the queue pair a byte travels on changes: the
-  // buffers, the flags and every sum are the same. -1: from the environment (DSGB10_RING_RSBAL), 0 if unset.
+  // buffers, the flags and every sum are the same. -1: from the environment (SPARK_TP4_RING_RSBAL), 0 if unset.
   int rs_bal = -1;
   // Proxy-side statistics per (op, size class), printed to stderr every stats_s seconds while there is traffic
-  // (diagnostics: every data chain is then signalled). -1: from the environment (DSGB10_COMM_STATS), 0 = off.
+  // (diagnostics: every data chain is then signalled). -1: from the environment (SPARK_TP4_COMM_STATS), 0 = off.
   int stats_s = -1;
 };
 
@@ -148,7 +148,7 @@ class Ring {
   std::unique_ptr<Impl> impl_;
 };
 
-// Resolve effective proxy idle backoff in ms: explicit >= 0 wins; < 0 reads DSGB10_RING_IDLE_MS (default 250).
+// Resolve effective proxy idle backoff in ms: explicit >= 0 wins; < 0 reads SPARK_TP4_RING_IDLE_MS (default 250).
 int resolve_idle_backoff_ms(int opt_ms);
 
 // 3-tier progressive proxy idle sleep (us): 0 during active burst (< backoff_ns),

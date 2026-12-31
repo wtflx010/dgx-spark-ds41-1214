@@ -1008,7 +1008,7 @@ __global__ void __launch_bounds__(kThreads, 1) attn_p32_kernel(PArgs a) {
 }
 
 
-// ---- Blackwell native NVFP4 488-TFLOPS sparse QK + FP8 window QK (DSGB10_PF_ATTN32=3) ----
+// ---- Blackwell native NVFP4 488-TFLOPS sparse QK + FP8 window QK (SPARK_TP4_PF_ATTN32=3) ----
 __device__ __forceinline__ void mma_nvf4(float (&d)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3,
                                          uint32_t b0, uint32_t b1, uint32_t sa, uint32_t sb) {
   asm("mma.sync.aligned.kind::mxf4nvf4.block_scale.scale_vec::4X.m16n8k64.row.col.f32.e2m1.e2m1.f32.ue4m3 "
@@ -1648,7 +1648,7 @@ void sparse_attn_dp_p(const uint16_t* q_pre, const int* pos, int rows, const flo
     return n;
   }();
   static const int sched = [] {
-    const char* e = std::getenv("DSGB10_PF_DP_SCHED");
+    const char* e = std::getenv("SPARK_TP4_PF_DP_SCHED");
     return e ? std::atoi(e) : 0;
   }();
   if (kmax % kBlk || kmax < 0 || kmax > kMaxKCap || (kmax > 0 && !topk) || win_lo < 0) die("sparse_attn_dp_p: kmax %d", kmax);
@@ -1696,9 +1696,9 @@ void sparse_attn_dp32_p(const uint16_t* q_pre, const int* pos, int rows, const f
     CUDA_CHECK(cudaFuncSetAttribute(attn_p32_nvf4_kernel<2, 2>, cudaFuncAttributeMaxDynamicSharedMemorySize, k32Smem));
     return n;
   }();
-  const char* ae = std::getenv("DSGB10_PF_ATTN32");
+  const char* ae = std::getenv("SPARK_TP4_PF_ATTN32");
   const int mode = ae ? std::atoi(ae) : 1;
-  const char* he = std::getenv("DSGB10_PF_ATTN_HAD");
+  const char* he = std::getenv("SPARK_TP4_PF_ATTN_HAD");
   const int had_raw = he ? std::atoi(he) : 0;
   const int had = (had_raw == 2) ? 2 : (had_raw != 0 ? 1 : 0);
   if (kmax % kBlk || kmax < 0 || kmax > kMaxKCap || (kmax > 0 && !topk) || win_lo < 0)

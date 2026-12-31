@@ -1,21 +1,21 @@
 // Wave 5 Track A Comprehensive GPU Formal Invariant & Fidelity Test Suite (sm_121a / GB10).
 //
 // Proves all 4 Wave 5A deliverables on real GB10 hardware:
-//   1. k_ub_chord (DSGB10_PF_IDX_PRUNE=2) & k_ub_l2_seed (=1) Finite-Input Underflow & Upper-Bound Soundness:
+//   1. k_ub_chord (SPARK_TP4_PF_IDX_PRUNE=2) & k_ub_l2_seed (=1) Finite-Input Underflow & Upper-Bound Soundness:
 //      - Exact Codex counterexamples: q ~ 1e-22 (eb=54) with k ~ 1e+25 (c=0, huge rad4),
 //        normal q with tiny q_w ~ 1e-22 causing qe*qe underflow inside k_ub_chord,
 //        subnormal eb=0 (2^-127) keys/queries, reversed huge-q/tiny-k, negative q_w, and BF16 midpoint ties.
 //      - Asserts 0 false prunes (100% bit-exact pos & key) vs exact brute-force PF_IDX_PRUNE=0!
-//   2. Parameter-Free Walsh-Hadamard Rotated NVFP4 Attention QK (w5a_hadamard.cuh + DSGB10_PF_ATTN_HAD=1|2):
+//   2. Parameter-Free Walsh-Hadamard Rotated NVFP4 Attention QK (w5a_hadamard.cuh + SPARK_TP4_PF_ATTN_HAD=1|2):
 //      - Exact FP32 orthogonality & involution proof on GPU (max_err < 1e-5 for FWHT-16 and FWHT-32).
 //      - Real-GPU sparse_attn_dp32_p on realistic outlier-heavy Q/K tensors proving Hadamard NVFP4 QK
 //        slashes attention output MSE & max error dramatically vs raw NVFP4 QK, plus out_fmt=0/1/2 checks.
-//   3. Layer-Balanced Sparse Attention Indexer Budgets (DSGB10_PF_IDX_TOPK_SCHED + kmax up to 3072):
+//   3. Layer-Balanced Sparse Attention Indexer Budgets (SPARK_TP4_PF_IDX_TOPK_SCHED + kmax up to 3072):
 //      - Parser invariants (defaults, ranges, slot alignment, FLOP budget <= 1.0x, safe clamping [64, 4096]).
 //      - Real-GPU index_topk_p (PF_IDX_PRUNE=0 vs 2) bit-exactness at kmax={256, 512, 1536, 3072}.
 //      - Real-GPU sparse_attn_p / sparse_attn_dp_p / sparse_attn_dp32_p at kmax={256, 768, 1536, 3072}
 //        with canary guard words proving 0 OOB accesses.
-//   4. Surgical Per-Layer FP8 Override Mask (DSGB10_PF_FP8_LAYERS) & Deterministic MoE (DSGB10_PF_MOE_DET):
+//   4. Surgical Per-Layer FP8 Override Mask (SPARK_TP4_PF_FP8_LAYERS) & Deterministic MoE (SPARK_TP4_PF_MOE_DET):
 //      - Mask parser exhaustive edge-case checks.
 //      - Real-GPU force_fp16_qk=true override bit-exactness against attn_p32_kernel under PF_ATTN32=3.
 
@@ -224,7 +224,7 @@ void test_1_indexer_underflow_soundness() {
   std::vector<int> h_pos(kRows, 0);
 
   // Build clustered background keys (so clusterability classifier picks PRUNED mode=0 cleanly,
-  // and we ALSO force DSGB10_PF_IDX_MODE=1 to guarantee pruned+chord runs!).
+  // and we ALSO force SPARK_TP4_PF_IDX_MODE=1 to guarantee pruned+chord runs!).
   // Embed exact Codex adversarial counterexamples in middle non-seed SBs!
   //   - SBs 17..20: symmetric huge keys (+6 * 2^85 and -6 * 2^85, eb=212, ~2.3e26!) so centroid c = 0.0
   //                 while rad4 ~ 2.3e26 and hw ~ 2.3e26!
@@ -270,7 +270,7 @@ void test_1_indexer_underflow_soundness() {
       pack_idx_vec_auto(v, h_k.data() + (size_t)i * 64, h_ksc[i]);
     } else {
       // Clustered noisy background (high enough within-SB radius that L2-4 survival >= 60%,
-      // guaranteeing Stage 3B k_ub_chord actually fires under standard DSGB10_PF_IDX_PRUNE=2!)
+      // guaranteeing Stage 3B k_ub_chord actually fires under standard SPARK_TP4_PF_IDX_PRUNE=2!)
       float v[128];
       const float sb_scale = (sb < 2 || sb >= 126) ? 1.0f : (0.9f + 0.001f * sb);
       for (int d = 0; d < 128; ++d) v[d] = sb_scale * base_c[d] + 0.95f * next_norm();
@@ -350,25 +350,25 @@ void test_1_indexer_underflow_soundness() {
   const attn::IndexQ iq{d_q, d_qsc, d_qw};
   const attn::IndexKeys ik{d_k, reinterpret_cast<uint8_t*>(d_ksc), kN};
 
-  setenv("DSGB10_PF_IDX_NTHRESH", "16384", 1);
-  setenv("DSGB10_PF_IDX_MODE", "1", 1);  // FORCE pruned path (never skip to direct!)
+  setenv("SPARK_TP4_PF_IDX_NTHRESH", "16384", 1);
+  setenv("SPARK_TP4_PF_IDX_MODE", "1", 1);  // FORCE pruned path (never skip to direct!)
 
-  setenv("DSGB10_PF_IDX_PRUNE", "0", 1);
+  setenv("SPARK_TP4_PF_IDX_PRUNE", "0", 1);
   dsk::index_topk_p(iq, d_pos, kRows, 2, ik, kN, kRows, d_keys, kN, kKmax, d_out_ref, d_kref, nullptr, 0, nullptr,
                     nullptr, 0, d_gh, d_bmax);
   CUDA_CHECK(cudaDeviceSynchronize());
 
-  setenv("DSGB10_PF_IDX_PRUNE", "1", 1);
+  setenv("SPARK_TP4_PF_IDX_PRUNE", "1", 1);
   dsk::index_topk_p(iq, d_pos, kRows, 2, ik, kN, kRows, d_keys, kN, kKmax, d_out_p1, d_kp1, nullptr, 0, nullptr,
                     nullptr, 0, d_gh, d_bmax);
   CUDA_CHECK(cudaDeviceSynchronize());
 
-  setenv("DSGB10_PF_IDX_PRUNE", "2", 1);
+  setenv("SPARK_TP4_PF_IDX_PRUNE", "2", 1);
   dsk::index_topk_p(iq, d_pos, kRows, 2, ik, kN, kRows, d_keys, kN, kKmax, d_out_p2, d_kp2, nullptr, 0, nullptr,
                     nullptr, 0, d_gh, d_bmax);
   CUDA_CHECK(cudaDeviceSynchronize());
 
-  setenv("DSGB10_PF_IDX_PRUNE", "3", 1);  // Unconditionally forces k_ub_chord refinement on every live tile!
+  setenv("SPARK_TP4_PF_IDX_PRUNE", "3", 1);  // Unconditionally forces k_ub_chord refinement on every live tile!
   dsk::index_topk_p(iq, d_pos, kRows, 2, ik, kN, kRows, d_keys, kN, kKmax, d_out_p3, d_kp3, nullptr, 0, nullptr,
                     nullptr, 0, d_gh, d_bmax);
   CUDA_CHECK(cudaDeviceSynchronize());
@@ -403,7 +403,7 @@ void test_1_indexer_underflow_soundness() {
   expect(diff_p2 == 0, "PF_IDX_PRUNE=2 (k_ub_chord) bit-exact (0 false prunes) on all underflow/extreme counterexamples");
   expect(diff_p3 == 0, "PF_IDX_PRUNE=3 (forced k_ub_chord) bit-exact (0 false prunes) on all underflow/extreme counterexamples");
 
-  unsetenv("DSGB10_PF_IDX_MODE");
+  unsetenv("SPARK_TP4_PF_IDX_MODE");
   CUDA_CHECK(cudaFree(d_k)); CUDA_CHECK(cudaFree(d_ksc)); CUDA_CHECK(cudaFree(d_q));
   CUDA_CHECK(cudaFree(d_qsc)); CUDA_CHECK(cudaFree(d_qw)); CUDA_CHECK(cudaFree(d_pos));
   CUDA_CHECK(cudaFree(d_keys)); CUDA_CHECK(cudaFree(d_bmax)); CUDA_CHECK(cudaFree(d_gh));
@@ -593,18 +593,18 @@ void test_2_hadamard_nvf4_attn() {
     attn::Window win{d_wkv, d_wsc, kWinSlots - 1, 0};
     attn::Compressed ckv{d_ckvq, d_ckvs, kCkvLen};
 
-    // 1. Exact FP16 QK reference (DSGB10_PF_ATTN32=1)
-    setenv("DSGB10_PF_ATTN32", "1", 1);
-    setenv("DSGB10_PF_ATTN_HAD", "0", 1);
+    // 1. Exact FP16 QK reference (SPARK_TP4_PF_ATTN32=1)
+    setenv("SPARK_TP4_PF_ATTN32", "1", 1);
+    setenv("SPARK_TP4_PF_ATTN_HAD", "0", 1);
     dsk::sparse_attn_dp32_p(d_q, d_pos, kRows, d_tab, win, ckv, d_tk, kKmax, d_sink, d_oref, 0, 0, 0);
 
-    // 2. Raw NVFP4 QK (DSGB10_PF_ATTN32=3, HAD=0)
-    setenv("DSGB10_PF_ATTN32", "3", 1);
-    setenv("DSGB10_PF_ATTN_HAD", "0", 1);
+    // 2. Raw NVFP4 QK (SPARK_TP4_PF_ATTN32=3, HAD=0)
+    setenv("SPARK_TP4_PF_ATTN32", "3", 1);
+    setenv("SPARK_TP4_PF_ATTN_HAD", "0", 1);
     dsk::sparse_attn_dp32_p(d_q, d_pos, kRows, d_tab, win, ckv, d_tk, kKmax, d_sink, d_oraw, 0, 0, 0);
 
-    // 3. Hadamard-16 NVFP4 QK (DSGB10_PF_ATTN32=3, HAD=1)
-    setenv("DSGB10_PF_ATTN_HAD", "1", 1);
+    // 3. Hadamard-16 NVFP4 QK (SPARK_TP4_PF_ATTN32=3, HAD=1)
+    setenv("SPARK_TP4_PF_ATTN_HAD", "1", 1);
     dsk::sparse_attn_dp32_p(d_q, d_pos, kRows, d_tab, win, ckv, d_tk, kKmax, d_sink, d_ohad1, 0, 0, 0);
 
     // Also exercise out_fmt=1 and out_fmt=2 with HAD=1 (memcheck coverage!)
@@ -613,8 +613,8 @@ void test_2_hadamard_nvf4_attn() {
     dsk::sparse_attn_dp32_p(d_q, d_pos, kRows, d_tab, win, ckv, d_tk, kKmax, d_sink,
                             reinterpret_cast<uint16_t*>(d_ofmt), 0, 0, 2);
 
-    // 4. Hadamard-32 NVFP4 QK (DSGB10_PF_ATTN32=3, HAD=2)
-    setenv("DSGB10_PF_ATTN_HAD", "2", 1);
+    // 4. Hadamard-32 NVFP4 QK (SPARK_TP4_PF_ATTN32=3, HAD=2)
+    setenv("SPARK_TP4_PF_ATTN_HAD", "2", 1);
     dsk::sparse_attn_dp32_p(d_q, d_pos, kRows, d_tab, win, ckv, d_tk, kKmax, d_sink, d_ohad2, 0, 0, 0);
 
     // 5. force_fp16_qk=true override (Deliverable 4 check under ATTN32=3 + HAD=2!)
@@ -659,8 +659,8 @@ void test_2_hadamard_nvf4_attn() {
     expect(max_h2 < max_raw, "FWHT-32 NVFP4 QK reduces outlier-heavy attention max error vs raw NVFP4");
     expect(force_diffs == 0, "force_fp16_qk=true matches exact attn_p32_kernel bit-exact (0 diffs) even under ATTN32=3");
 
-    unsetenv("DSGB10_PF_ATTN_HAD");
-    unsetenv("DSGB10_PF_ATTN32");
+    unsetenv("SPARK_TP4_PF_ATTN_HAD");
+    unsetenv("SPARK_TP4_PF_ATTN32");
     CUDA_CHECK(cudaFree(d_q)); CUDA_CHECK(cudaFree(d_tab)); CUDA_CHECK(cudaFree(d_wkv));
     CUDA_CHECK(cudaFree(d_wsc)); CUDA_CHECK(cudaFree(d_ckvq)); CUDA_CHECK(cudaFree(d_ckvs));
     CUDA_CHECK(cudaFree(d_pos)); CUDA_CHECK(cudaFree(d_tk)); CUDA_CHECK(cudaFree(d_sink));
@@ -670,7 +670,7 @@ void test_2_hadamard_nvf4_attn() {
 }
 
 // =================================================================================================
-// Test 3: Layer-Balanced Sparse Attention Indexer Budgets (DSGB10_PF_IDX_TOPK_SCHED + kmax <= 3072)
+// Test 3: Layer-Balanced Sparse Attention Indexer Budgets (SPARK_TP4_PF_IDX_TOPK_SCHED + kmax <= 3072)
 // =================================================================================================
 void test_3_topk_sched_and_high_kmax() {
   std::printf("\n=== Test 3: Layer-Balanced TopK Schedule & High-kmax (up to 3072) GPU Safety ===\n");
@@ -680,7 +680,7 @@ void test_3_topk_sched_and_high_kmax() {
     int lk[model::kLayers], sk[model::kIdxSlots], max_k = 0;
     model::detail::parse_idx_topk_sched(nullptr, lk, sk, max_k);
     expect(lk[0] == 0 && lk[1] == 0 && lk[2] == 512 && lk[39] == 512 && max_k == 512,
-           "Unset DSGB10_PF_IDX_TOPK_SCHED keeps default kIdxTopk=512 untouched");
+           "Unset SPARK_TP4_PF_IDX_TOPK_SCHED keeps default kIdxTopk=512 untouched");
 
     model::detail::parse_idx_topk_sched("0-11:1536,12-27:3072,28-39:1536", lk, sk, max_k);
     expect(lk[0] == 0 && lk[1] == 0 && lk[2] == 1536 && lk[14] == 3072 && lk[24] == 3072 && lk[28] == 1536 && max_k == 3072,
@@ -760,13 +760,13 @@ void test_3_topk_sched_and_high_kmax() {
 
     const attn::IndexQ iq{d_q, d_qsc, d_qw};
     const attn::IndexKeys ik{d_k, reinterpret_cast<uint8_t*>(d_ksc), kN};
-    setenv("DSGB10_PF_IDX_NTHRESH", "16384", 1);
+    setenv("SPARK_TP4_PF_IDX_NTHRESH", "16384", 1);
 
     for (int km : {256, 1536, 3072}) {
-      setenv("DSGB10_PF_IDX_PRUNE", "0", 1);
+      setenv("SPARK_TP4_PF_IDX_PRUNE", "0", 1);
       dsk::index_topk_p(iq, d_pos, kRows, 2, ik, kN, kRows, d_keys, kN, km, d_ref, d_kref, nullptr, 0, nullptr,
                         nullptr, 0, d_gh, d_bmax);
-      setenv("DSGB10_PF_IDX_PRUNE", "2", 1);
+      setenv("SPARK_TP4_PF_IDX_PRUNE", "2", 1);
       dsk::index_topk_p(iq, d_pos, kRows, 2, ik, kN, kRows, d_keys, kN, km, d_prn, d_kprn, nullptr, 0, nullptr,
                         nullptr, 0, d_gh, d_bmax);
       CUDA_CHECK(cudaDeviceSynchronize());
@@ -868,20 +868,20 @@ void test_3_topk_sched_and_high_kmax() {
       dsk::sparse_attn_dp_p(d_q, d_pos, kRows, d_tab, win, ckv, d_tk, km, d_sink, d_out, 0, 0);
       verify_out(h_q.size(), "sparse_attn_dp_p");
 
-      setenv("DSGB10_PF_ATTN32", "1", 1);
+      setenv("SPARK_TP4_PF_ATTN32", "1", 1);
       CUDA_CHECK(cudaMemcpy(d_out_raw, h_can.data(), h_can.size() * 2, cudaMemcpyHostToDevice));
       dsk::sparse_attn_dp32_p(d_q, d_pos, kRows, d_tab, win, ckv, d_tk, km, d_sink, d_out, 0, 0, 0);
       verify_out(h_q.size(), "sparse_attn_dp32_p(FP16)");
 
-      setenv("DSGB10_PF_ATTN32", "3", 1);
-      setenv("DSGB10_PF_ATTN_HAD", "1", 1);
+      setenv("SPARK_TP4_PF_ATTN32", "3", 1);
+      setenv("SPARK_TP4_PF_ATTN_HAD", "1", 1);
       CUDA_CHECK(cudaMemcpy(d_out_raw, h_can.data(), h_can.size() * 2, cudaMemcpyHostToDevice));
       dsk::sparse_attn_dp32_p(d_q, d_pos, kRows, d_tab, win, ckv, d_tk, km, d_sink, d_out, 0, 0, 0);
       verify_out(h_q.size(), "sparse_attn_dp32_p(NVFP4+HAD16)");
     }
 
-    unsetenv("DSGB10_PF_ATTN32");
-    unsetenv("DSGB10_PF_ATTN_HAD");
+    unsetenv("SPARK_TP4_PF_ATTN32");
+    unsetenv("SPARK_TP4_PF_ATTN_HAD");
     CUDA_CHECK(cudaFree(d_q)); CUDA_CHECK(cudaFree(d_out_raw)); CUDA_CHECK(cudaFree(d_tab));
     CUDA_CHECK(cudaFree(d_wkv)); CUDA_CHECK(cudaFree(d_wsc)); CUDA_CHECK(cudaFree(d_ckvq));
     CUDA_CHECK(cudaFree(d_ckvs)); CUDA_CHECK(cudaFree(d_pos)); CUDA_CHECK(cudaFree(d_tk));
@@ -890,13 +890,13 @@ void test_3_topk_sched_and_high_kmax() {
 }
 
 // =================================================================================================
-// Test 4: Surgical Per-Layer FP8 Override Mask Parser (DSGB10_PF_FP8_LAYERS)
+// Test 4: Surgical Per-Layer FP8 Override Mask Parser (SPARK_TP4_PF_FP8_LAYERS)
 // =================================================================================================
 void test_4_fp8_layer_mask() {
-  std::printf("\n=== Test 4: Surgical Per-Layer FP8 Override Mask (DSGB10_PF_FP8_LAYERS) ===\n");
+  std::printf("\n=== Test 4: Surgical Per-Layer FP8 Override Mask (SPARK_TP4_PF_FP8_LAYERS) ===\n");
   using model::detail::parse_fp8_layers_mask;
-  expect(parse_fp8_layers_mask(nullptr) == 0ull, "null DSGB10_PF_FP8_LAYERS -> 0 mask");
-  expect(parse_fp8_layers_mask("") == 0ull, "empty DSGB10_PF_FP8_LAYERS -> 0 mask");
+  expect(parse_fp8_layers_mask(nullptr) == 0ull, "null SPARK_TP4_PF_FP8_LAYERS -> 0 mask");
+  expect(parse_fp8_layers_mask("") == 0ull, "empty SPARK_TP4_PF_FP8_LAYERS -> 0 mask");
 
   const uint64_t m1 = parse_fp8_layers_mask("0,1,2,3,38,39");
   const uint64_t e1 = (1ull << 0) | (1ull << 1) | (1ull << 2) | (1ull << 3) | (1ull << 38) | (1ull << 39);

@@ -5,7 +5,7 @@
 //! Messages stay as JSON values (OpenAI chat format) and every function mirrors its Python
 //! counterpart, including the quirks: Python truthiness (`content or ""`), `str()` of non-string
 //! values formatted into templates, `json.dumps`/`json.loads` behaviour for tool schemas and
-//! arguments (pyjson.rs), and an error wherever the Python raises. `dsfront enccheck` compares it
+//! arguments (pyjson.rs), and an error wherever the Python raises. `spark-tp4-front enccheck` compares it
 //! byte for byte with encoding.py over cases from tools/gen_encoding_cases.py.
 //!
 //! The parse side has the reference's strict parser and `StreamParser`, an incremental version for

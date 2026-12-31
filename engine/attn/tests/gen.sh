@@ -1,12 +1,12 @@
 #!/bin/bash
 # Run an engine/attn/tests generator in the canary-roce image.
 # usage: engine/attn/tests/gen.sh <script.py> <out-subdir> [args...]
-# Output lands in ~/dsgb10-data/attntests/<out-subdir>. CKPT overrides the checkpoint path.
+# Output lands in ~/spark_tp4-data/attntests/<out-subdir>. CKPT overrides the checkpoint path.
 set -e
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 SCRIPT=$1; SUB=$2; shift 2
 CKPT=${CKPT:-/data/models/DeepSeek-V4.1-Flash-1214}
-OUT=$HOME/dsgb10-data/attntests
+OUT=$HOME/spark_tp4-data/attntests
 mkdir -p "$OUT/$SUB"
 docker run --rm --gpus all --ipc=host --entrypoint bash \
   -v "$CKPT":/models:ro -v "$ROOT":/work:ro -v "$OUT":/out \

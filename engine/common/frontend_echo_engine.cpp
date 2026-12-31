@@ -3,7 +3,7 @@
 // ids in reverse order followed by EOS. It checks this header against the Rust side and shows the
 // shape of the real server loop. Build and run:
 //   g++ -std=c++20 -O2 -I engine engine/common/frontend_echo_engine.cpp -o echo_engine
-//   ./echo_engine /tmp/dsgb10-engine.sock
+//   ./echo_engine /tmp/spark_tp4-engine.sock
 #include "common/frontend_protocol.h"
 
 #include <sys/socket.h>

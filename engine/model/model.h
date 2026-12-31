@@ -28,15 +28,15 @@ struct Sampling {
 using ops::SampleOut;
 
 // couple: which sampled requests go on the Gumbel path (ops::kSampGumbel in Sampling::top_k).
-//   DSGB10_GSAMPLE unset / 0: none: every request is sampled as before this change.
+//   SPARK_TP4_GSAMPLE unset / 0: none: every request is sampled as before this change.
 //   1: sampled requests whose client sent NO seed (there is no earlier text for such a request to be equal to), and
 //      sampled requests without top-p / top-k (their sampler is the Gumbel-max one already; only their drafts change).
 //      A seeded top-p / top-k request keeps today's sampler and today's text.
 //   2: every sampled request (a seeded top-p / top-k request then gives ANOTHER text for its seed than before, from the
 //      same distribution, and the same one again from then on).
-// On the path: a truncated row takes the Gumbel-max winner among today's kept tokens; with DSGB10_GCOUPLE the drafts
+// On the path: a truncated row takes the Gumbel-max winner among today's kept tokens; with SPARK_TP4_GCOUPLE the drafts
 // are picked by the request's own noise. Greedy requests are never on it.
-int gsample_mode();  // model.cu: DSGB10_GSAMPLE, read once
+int gsample_mode();  // model.cu: SPARK_TP4_GSAMPLE, read once
 inline int32_t gsample_top_k(int32_t top_k, float temperature, float top_p, bool seeded) {
   int32_t k = top_k > 0 ? (top_k < ops::kSampExact ? top_k : ops::kSampExact - 1) : 0;
   const int mode = gsample_mode();
@@ -248,11 +248,11 @@ class Model {
   // spec_batch_mismatches() (Options::bgraph_check): the words of the passes' drafts and confidence that
   // differed from the entries' one-session drafts so far (synchronises).
   int spec_batch_entries() const;
-  // wide64: the rows a batch spec step may reach (kDecodeRows, or DSGB10_WIDE's)
+  // wide64: the rows a batch spec step may reach (kDecodeRows, or SPARK_TP4_WIDE's)
   int spec_batch_rows() const;
   uint64_t launch_spec_batch(const SpecBatch& b);
   uint64_t launch_verify_batch(const SpecBatch& b);
-  // Copy drafts (ops.h CopyWin; DSGB10_COPY=1 with session slots). spec_copy(): on. spec_layout(): batch verify
+  // Copy drafts (ops.h CopyWin; SPARK_TP4_COPY=1 with session slots). spec_copy(): on. spec_layout(): batch verify
   // step n's rows as the device lays them out, from ss [kMaxSess] (each entry's next_rows, next_pos0 and next_tok
   // as the step before it reported them): its StepIn copied to *d and laid out (rows, tokens, pos, sess), ncopy
   // [kMaxSess] the drafts each entry takes from a window; returns the rows. For the rows' Engram lookups
@@ -265,7 +265,7 @@ class Model {
   // engram_late() of a batch verify step: its rows as the device laid them out (the entries on in entry
   // order, each its next_s* of the step before): their tokens, positions and slots.
   void engram_late_rows(int R, const int32_t* tokens, const int32_t* pos, const int32_t* slot);
-  // Wave 1F: fire-and-forget asynchronous Engram RowCache prefetch (DSGB10_ENGRAM_PREFETCH=1, 0 KL delta).
+  // Wave 1F: fire-and-forget asynchronous Engram RowCache prefetch (SPARK_TP4_ENGRAM_PREFETCH=1, 0 KL delta).
   void engram_prefetch_tokens(int slot, int pos0, const int32_t* tokens, int n);
   // Spin until step n's sample is in. The result stays valid until step n + ops::kOutSlots is launched.
   const SampleOut& wait(uint64_t n);
@@ -397,7 +397,7 @@ class Model {
   // stack4 (the certified head's counters; false: off): steps, rows checked against the full head, mismatches,
   // surviving CTAs (sum), the largest |coarse - exact| / bound seen (float bits), the most CTAs of a step, forced steps
   bool cert_stats(uint32_t out[8]) const;
-  // stack4 (DSGB10_MH_DUMP): step n's rows of main_hidden [kMaxSessRows][15360] bf16 in pinned memory (valid once
+  // stack4 (SPARK_TP4_MH_DUMP): step n's rows of main_hidden [kMaxSessRows][15360] bf16 in pinned memory (valid once
   // wait(n) returned, until step n + 4 runs); null: off or not this rank
   const uint16_t* mh_dump(uint64_t n) const;
 

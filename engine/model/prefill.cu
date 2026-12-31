@@ -84,43 +84,43 @@ void Model::Impl::use_gathered(int g, int n) {
 
 void Model::Impl::prefill_alloc(comm::Ring* ring) {
   if (pf) return;
-  dsk::prefill_tune_env(rank);  // DSGB10_PF_TUNE
+  dsk::prefill_tune_env(rank);  // SPARK_TP4_PF_TUNE
   size_t free0 = 0, free1 = 0, total = 0;
   CUDA_CHECK(cudaMemGetInfo(&free0, &total));
   pf = std::make_unique<Prefill>();
   Prefill& p = *pf;
-  p.ced_pyramid = parse_ced_pyramid(std::getenv("DSGB10_CED_PYRAMID"));
-  p.ced_min_skip = parse_ced_min_skip(std::getenv("DSGB10_CED_MIN_SKIP"));
-  p.ced_replay_pad = parse_ced_replay_pad(std::getenv("DSGB10_CED_REPLAY_PAD"));
+  p.ced_pyramid = parse_ced_pyramid(std::getenv("SPARK_TP4_CED_PYRAMID"));
+  p.ced_min_skip = parse_ced_min_skip(std::getenv("SPARK_TP4_CED_MIN_SKIP"));
+  p.ced_replay_pad = parse_ced_replay_pad(std::getenv("SPARK_TP4_CED_REPLAY_PAD"));
   const int M = std::max(opt.prefill_rows, p.ced_replay_n()), Q = q_rows(M), M4 = 4 * Q;
   p.cap = M, p.Q = Q;
   {
-    const char* dp_e = std::getenv("DSGB10_PF_DP");
+    const char* dp_e = std::getenv("SPARK_TP4_PF_DP");
     p.dp_attn = dp_e && std::atoi(dp_e) != 0;
-    const char* a32_e = std::getenv("DSGB10_PF_ATTN32");
+    const char* a32_e = std::getenv("SPARK_TP4_PF_ATTN32");
     p.dp_attn32 = a32_e && std::atoi(a32_e) != 0;
-    const char* wfp8_e = std::getenv("DSGB10_PF_WOA_FP8");
+    const char* wfp8_e = std::getenv("SPARK_TP4_PF_WOA_FP8");
     p.woa_fp8 = p.dp_attn32 && wfp8_e && std::atoi(wfp8_e) != 0;
-    const char* sh_e = std::getenv("DSGB10_PF_SH");
+    const char* sh_e = std::getenv("SPARK_TP4_PF_SH");
     p.dp_sh = sh_e && std::atoi(sh_e) != 0;
-    const char* at_e = std::getenv("DSGB10_PF_MOE_AT");
+    const char* at_e = std::getenv("SPARK_TP4_PF_MOE_AT");
     p.moe_at = at_e ? std::atoi(at_e) : 0;
     if (p.moe_at && p.moe_at != 4 && p.moe_at != 5 && p.moe_at != 8 && p.moe_at != 10 && p.moe_at != 20 &&
         p.moe_at != 40)
-      die("DSGB10_PF_MOE_AT=%d: must be 0, 4, 5, 8, 10, 20, or 40", p.moe_at);
-    const char* atb_e = std::getenv("DSGB10_PF_MOE_AT_BF16");
+      die("SPARK_TP4_PF_MOE_AT=%d: must be 0, 4, 5, 8, 10, 20, or 40", p.moe_at);
+    const char* atb_e = std::getenv("SPARK_TP4_PF_MOE_AT_BF16");
     p.moe_at_bf16 = atb_e && std::atoi(atb_e) != 0;
-    const char* bf_e = std::getenv("DSGB10_PF_MOE_BF16RS");
+    const char* bf_e = std::getenv("SPARK_TP4_PF_MOE_BF16RS");
     p.moe_bf16rs = bf_e && std::atoi(bf_e) != 0;
-    const char* fp4_e = std::getenv("DSGB10_PF_MOE_FP4");
+    const char* fp4_e = std::getenv("SPARK_TP4_PF_MOE_FP4");
     p.moe_fp4 = fp4_e && std::atoi(fp4_e) != 0;
-    const char* dfp4_e = std::getenv("DSGB10_PF_DENSE_FP4");
+    const char* dfp4_e = std::getenv("SPARK_TP4_PF_DENSE_FP4");
     p.dense_fp4 = dfp4_e ? std::atoi(dfp4_e) : 0;
-    const char* det_e = std::getenv("DSGB10_PF_MOE_DET");
+    const char* det_e = std::getenv("SPARK_TP4_PF_MOE_DET");
     p.moe_det = det_e && std::atoi(det_e) != 0;
-    p.fp8_layers = parse_fp8_layers_mask(std::getenv("DSGB10_PF_FP8_LAYERS"));
-    parse_idx_topk_sched(std::getenv("DSGB10_PF_IDX_TOPK_SCHED"), p.idx_topk, p.idx_slot_topk, p.idx_topk_max);
-    p.idx_topk_min_seq = parse_idx_topk_min_seq(std::getenv("DSGB10_PF_IDX_TOPK_MIN_SEQ"));
+    p.fp8_layers = parse_fp8_layers_mask(std::getenv("SPARK_TP4_PF_FP8_LAYERS"));
+    parse_idx_topk_sched(std::getenv("SPARK_TP4_PF_IDX_TOPK_SCHED"), p.idx_topk, p.idx_slot_topk, p.idx_topk_max);
+    p.idx_topk_min_seq = parse_idx_topk_min_seq(std::getenv("SPARK_TP4_PF_IDX_TOPK_MIN_SEQ"));
     if (rank == 0 && (p.dp_attn || p.dp_sh || p.moe_at || p.moe_bf16rs || p.moe_fp4 || p.dense_fp4 ||
                       p.moe_det || p.fp8_layers || p.idx_topk_max != kIdxTopk ||
                       p.ced_pyramid || p.ced_min_skip > 0 || p.ced_replay_pad > 0))
@@ -130,21 +130,21 @@ void Model::Impl::prefill_alloc(comm::Ring* ring) {
                   (int)p.dp_attn, (int)p.dp_sh, p.moe_at, (int)p.moe_at_bf16, (int)p.moe_bf16rs, (int)p.moe_fp4,
                   p.dense_fp4, (int)p.moe_det, (unsigned long long)p.fp8_layers, p.idx_topk_max,
                   p.idx_topk_min_seq, (int)p.ced_pyramid, p.ced_min_skip, p.ced_replay_n());
-    const char* kva_e = std::getenv("DSGB10_PF_KV_AG_FP8");
+    const char* kva_e = std::getenv("SPARK_TP4_PF_KV_AG_FP8");
     p.kv_ag_fp8 = !kva_e || std::atoi(kva_e) != 0;
-    const char* ipo_e = std::getenv("DSGB10_PF_IDX_PREP_OV");
+    const char* ipo_e = std::getenv("SPARK_TP4_PF_IDX_PREP_OV");
     p.idx_prep_ov = !ipo_e || std::atoi(ipo_e) != 0;
-    const char* eov_e = std::getenv("DSGB10_PF_ENG_AG_OV");
+    const char* eov_e = std::getenv("SPARK_TP4_PF_ENG_AG_OV");
     p.eng_ag_ov = !eov_e || std::atoi(eov_e) != 0;
     // Wave 6 Phase N3b (Apache-2.0 concept credit: Aldrise/aldrise-dsv41-spark v2.0.1 W73_ENGRAM_SCHED): hide Engram e_wkv segments in agF RoCE bubbles (0-ULP)
-    const char* egv_e = std::getenv("DSGB10_PF_ENG_GEMM_OV");
+    const char* egv_e = std::getenv("SPARK_TP4_PF_ENG_GEMM_OV");
     p.eng_gemm_ov = egv_e ? std::max(0, std::min(2, std::atoi(egv_e))) : 0;
-    const char* fhp_e = std::getenv("DSGB10_W73_FUSE_HC_POST");
+    const char* fhp_e = std::getenv("SPARK_TP4_W73_FUSE_HC_POST");
     const bool fhp_on = (fhp_e && std::atoi(fhp_e) != 0);
     if (rank == 0)
       std::printf("pf: rank 0: kv_ag_fp8=%d idx_prep_ov=%d eng_ag_ov=%d eng_gemm_ov=%d fuse_hc_post=%d\n",
                   (int)p.kv_ag_fp8, (int)p.idx_prep_ov, (int)p.eng_ag_ov, p.eng_gemm_ov, (int)fhp_on);
-    const char* pr_e = std::getenv("DSGB10_PF_PROF");
+    const char* pr_e = std::getenv("SPARK_TP4_PF_PROF");
     p.prof = rank == 0 && pr_e && std::atoi(pr_e) != 0;
     if (p.prof) {
       for (auto& e : p.ev_pr) CUDA_CHECK(cudaEventCreate(&e));
@@ -152,7 +152,7 @@ void Model::Impl::prefill_alloc(comm::Ring* ring) {
         for (auto& e : pair) CUDA_CHECK(cudaEventCreate(&e));
       for (auto& pair : p.ev_bnd0)
         for (auto& e : pair) CUDA_CHECK(cudaEventCreate(&e));
-      std::printf("pf: rank 0: DSGB10_PF_PROF=1 enabled\n");
+      std::printf("pf: rank 0: SPARK_TP4_PF_PROF=1 enabled\n");
     }
   }
   int mf = M;  // the largest chunk whose MoE fuses its combine: only those use ymoe and ysum
@@ -340,7 +340,7 @@ void Model::Impl::prefill_alloc(comm::Ring* ring) {
                                      cudaMemcpyDeviceToDevice, st));
       }
       if (p.dense_fp4 && L >= 2 && !p.fp8_layer(L)) {
-        static const int wqb_minl = std::getenv("DSGB10_PF_WQB_MINL") ? std::atoi(std::getenv("DSGB10_PF_WQB_MINL")) : 2;
+        static const int wqb_minl = std::getenv("SPARK_TP4_PF_WQB_MINL") ? std::atoi(std::getenv("SPARK_TP4_PF_WQB_MINL")) : 2;
         auto mk4 = [&](uint8_t*& W8, uint8_t*& S8, int N, int K, uint8_t*& W4, uint8_t*& S4) {
           W4 = dalloc<uint8_t>((size_t)N * K / 2);
           S4 = dalloc<uint8_t>((size_t)N * K / 32);
@@ -411,12 +411,12 @@ void Model::Impl::prefill_alloc(comm::Ring* ring) {
               M, (double)(free0 - free1) / 1073741824.0, free1 / 1073741824.0);
 }
 
-#ifdef DSGB10_NVTX
-// Profiling builds: DSGB10_ROUTE_DUMP=<dir> has rank 0 write each pass's routes (every row, after the
+#ifdef SPARK_TP4_NVTX
+// Profiling builds: SPARK_TP4_ROUTE_DUMP=<dir> has rank 0 write each pass's routes (every row, after the
 // FFN's all-gather) to <dir>/a<pos>.m<M>.L<LL>.i32, int32 [M][6] (bench_kernels moereal's layout). It
 // synchronizes the stream once a layer: for counting the experts a turn touches, never for timing.
 static const char* route_dump_dir() {
-  static const char* d = std::getenv("DSGB10_ROUTE_DUMP");
+  static const char* d = std::getenv("SPARK_TP4_ROUTE_DUMP");
   return d && *d ? d : nullptr;
 }
 static int g_dump_a = -1;  // the pass's first position (the replay's: P - 128)
@@ -438,10 +438,10 @@ static void dump_routes(const Prefill& p, int L, int M, cudaStream_t st) {
 #endif
 
 
-// ---- drafter2: feature dump for drafter self-distillation (DSGB10_FEAT_DUMP=<dir>; data collection only) ----
+// ---- drafter2: feature dump for drafter self-distillation (SPARK_TP4_FEAT_DUMP=<dir>; data collection only) ----
 static const std::string& feat_dir() {
   static const std::string d = [] {
-    const char* e = std::getenv("DSGB10_FEAT_DUMP");
+    const char* e = std::getenv("SPARK_TP4_FEAT_DUMP");
     std::string v = e ? e : "";
     if (v.rfind("~/", 0) == 0 && std::getenv("HOME")) v = std::string(std::getenv("HOME")) + v.substr(1);
     return v;
@@ -449,7 +449,7 @@ static const std::string& feat_dir() {
   return d;
 }
 static int feat_rank() {
-  static const int r = std::getenv("DSGB10_FEAT_RANK") ? std::atoi(std::getenv("DSGB10_FEAT_RANK")) : 3;
+  static const int r = std::getenv("SPARK_TP4_FEAT_RANK") ? std::atoi(std::getenv("SPARK_TP4_FEAT_RANK")) : 3;
   return r;
 }
 constexpr int kFeatRow = dspark::kMainK + kDim;  // bf16 values per row: main_hidden, then the final collapse
@@ -583,13 +583,13 @@ void Model::Impl::engram_apply_p(int L, int M, int set) {
 // prepare (the stream changes before the next sublayer: an Engram layer; or the head's collapse, which
 // takes yraw = hc_pre(out, pre) without a norm).
 // Wave 1F: Cap per-chunk allgather payload to <= 1 MiB (<= 512 KiB/domain on to_opp), matching
-// dnRS's 0-drop burst envelope on switchless hairpin transit NICs (DSGB10_RING_DIRECT=3).
+// dnRS's 0-drop burst envelope on switchless hairpin transit NICs (SPARK_TP4_RING_DIRECT=3).
 // Eliminates ConnectX-7 rx_out_of_buffer drops and 67.1 ms roce_adp_retrans_to spikes in agF and q/kv.
-// Set DSGB10_PF_AG_CHUNK=0 to use the full channel capacity.
+// Set SPARK_TP4_PF_AG_CHUNK=0 to use the full channel capacity.
 static const int* pf_rsb();
 static comm::DevChannel pf_ag_ch(const comm::DevChannel& ch) {
   static const uint32_t lim = [] {
-    const char* e = std::getenv("DSGB10_PF_AG_CHUNK");
+    const char* e = std::getenv("SPARK_TP4_PF_AG_CHUNK");
     const long v = e ? std::atol(e) : (1L << 20);
     return v > 0 ? (uint32_t)(v & ~63L) : 0u;
   }();
@@ -598,12 +598,12 @@ static comm::DevChannel pf_ag_ch(const comm::DevChannel& ch) {
   return c;
 }
 
-// Wave 4A: Slice-pipelined bndA -> agF(yq4, ys4) overlap (default S=2, tunable via DSGB10_PF_AG_SLICES=1|2|4).
+// Wave 4A: Slice-pipelined bndA -> agF(yq4, ys4) overlap (default S=2, tunable via SPARK_TP4_PF_AG_SLICES=1|2|4).
 // Splits bndA into S row slices of qs = Q/S rows writing slice-major [s][4][qs] into the same yq4/ys4 buffer,
 // launching agF slice s on idle p.cs immediately after bndA slice s completes (hiding agF behind bndA + router + dp_sh).
 static int pf_ag_slices(int Q) {
   static const int req = [] {
-    const char* e = std::getenv("DSGB10_PF_AG_SLICES");
+    const char* e = std::getenv("SPARK_TP4_PF_AG_SLICES");
     int v = e ? std::atoi(e) : 2;
     return (v == 1 || v == 2 || v == 4) ? v : 2;
   }();
@@ -891,11 +891,11 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
     if (n > 0) {
       const bool fp4_ffn = p.moe_fp4 && !p.moe_det && !fp8_L && p.moe_at > 0 && !dsk::moe_prefill_fuses(M) && L < 20;
       static const bool ag_split_a = [] {
-        const char* e = std::getenv("DSGB10_PF_AG_SPLIT");
+        const char* e = std::getenv("SPARK_TP4_PF_AG_SPLIT");
         return !e || std::atoi(e) != 0;
       }();
       static const int fp8_ag_ov = [] {
-        const char* e = std::getenv("DSGB10_PF_FP8_AG_OVERLAP");
+        const char* e = std::getenv("SPARK_TP4_PF_FP8_AG_OVERLAP");
         return e ? std::atoi(e) : 0;
       }();
       const bool fp8_slice = fp8_ag_ov >= 2 && !fp4_ffn && !p.moe_fp4 && p.dp_sh && ag_split_a && !ll &&
@@ -1013,11 +1013,11 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
     } else {
       const bool fp4_ffn = p.moe_fp4 && !p.moe_det && !fp8_L && p.moe_at > 0 && !dsk::moe_prefill_fuses(M) && L < 20;
       static const bool ag_split_a = [] {
-        const char* e = std::getenv("DSGB10_PF_AG_SPLIT");
+        const char* e = std::getenv("SPARK_TP4_PF_AG_SPLIT");
         return !e || std::atoi(e) != 0;
       }();
       static const int fp8_ag_ov = [] {
-        const char* e = std::getenv("DSGB10_PF_FP8_AG_OVERLAP");
+        const char* e = std::getenv("SPARK_TP4_PF_FP8_AG_OVERLAP");
         return e ? std::atoi(e) : 0;
       }();
       const bool fp8_slice = fp8_ag_ov >= 2 && !fp4_ffn && !p.moe_fp4 && p.dp_sh && ag_split_a && !ll &&
@@ -1074,7 +1074,7 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
   }
   if (pr) prof_rec(p, Prefill::kPrKv, st);
   // queries: q_norm, act_quant, wq_b; the index layers' top-k
-  static const bool rep_fp4 = getenv("DSGB10_PF_REPLAY_FP4") && atoi(getenv("DSGB10_PF_REPLAY_FP4")) != 0;
+  static const bool rep_fp4 = getenv("SPARK_TP4_PF_REPLAY_FP4") && atoi(getenv("SPARK_TP4_PF_REPLAY_FP4")) != 0;
   const bool use_rep_fp4 = !ll && rep_fp4 && p.dense_fp4 && !p.fp8_layer(L) && L >= 20 && L < kLayers - 1 && w.wqb_4 && w.wob_4;
   if (use_rep_fp4) {
     attn::q_norm(U(p.qa), U(w.q_norm), U(p.qr), M, st);
@@ -1131,7 +1131,7 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
     comm::reduce_scatter_rows_bf16(ch, p.part, kDim, p.sub, kDim, Q, kDim, st, kRsBlocks);
     if (pr) prof_rec(p, Prefill::kPrAttnBnd, st);
     if (n > 0) boundary_p(n, p.sub, p.x, p.a_post, p.a_comb, p.a_pre, p.mid, L, 1, p.pm, p.f_post, p.f_comb);
-  } else if (([&]{ static const bool on = !std::getenv("DSGB10_PF_WOB_RS") || std::atoi(std::getenv("DSGB10_PF_WOB_RS")) != 0; return on; })() && M <= 256) {
+  } else if (([&]{ static const bool on = !std::getenv("SPARK_TP4_PF_WOB_RS") || std::atoi(std::getenv("SPARK_TP4_PF_WOB_RS")) != 0; return on; })() && M <= 256) {
     // Wave 3A: for small M <= 256 (CED replay & short turns), run 1x local wo_b(M) (10.5 MB) + rank-order BF16
     // reduce-scatter instead of 4x gathered wo_b(n) (41.9 MB) + sum4_bf16_p. Bit-identical!
     dsk::gemm_woa_p(p.o, M, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, nullptr, p.oq, p.os, st);
@@ -1177,11 +1177,11 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
 // ---- FFN ---------------------------------------------------------------------------------------------
 
 // On entry y / yq / ys hold this rank's rows' normed input and f_post / f_comb their mixes.
-// DSGB10_PF_RSB=CB[,RB[,AB]] (unset: kCombRsBlocks, kRsBlocks, kRsBlocks)
+// SPARK_TP4_PF_RSB=CB[,RB[,AB]] (unset: kCombRsBlocks, kRsBlocks, kRsBlocks)
 static const int* pf_rsb() {
   static int b[4] = {0, kCombRsBlocks, kRsBlocks, kRsBlocks};
   if (!b[0]) {
-    if (const char* e = std::getenv("DSGB10_PF_RSB")) {
+    if (const char* e = std::getenv("SPARK_TP4_PF_RSB")) {
       std::sscanf(e, "%d,%d,%d", &b[1], &b[2], &b[3]);
       for (int i = 1; i < 4; ++i) b[i] = b[i] < 1 ? 1 : b[i] > 48 ? 48 : b[i];
       std::fprintf(stderr, "pf: combine-rs blocks %d, reduce-scatter blocks %d, all-to-all blocks %d\n", b[1], b[2], b[3]);
@@ -1207,18 +1207,18 @@ void Model::Impl::ffn_p(int L, int M) {
   const PLayer& g = p.pl[L];
   const bool had_fp4 = moe_fp4 && p.dp_attn && L < 20;
   static const bool ag_split = [] {
-    const char* e = std::getenv("DSGB10_PF_AG_SPLIT");
+    const char* e = std::getenv("SPARK_TP4_PF_AG_SPLIT");
     return !e || std::atoi(e) != 0;
   }();
   // Wave 2A: When had_fp4 && dp_sh, p.yq4 + p.ys4 (97.6% of agF = 5.57 MiB) are ALREADY computed by bndA!
   // Start their all-gather on p.cs immediately BEFORE router GEMM + router_topk so agF overlaps with BOTH
   // router (~0.50 ms) AND dp_sh (~1.10 ms), then append the 96 KiB {ridx, rwts} all-gather after router.
-  static const bool rep_moe_env = !std::getenv("DSGB10_PF_REP_MOE_OPT") || std::atoi(std::getenv("DSGB10_PF_REP_MOE_OPT")) != 0;
+  static const bool rep_moe_env = !std::getenv("SPARK_TP4_PF_REP_MOE_OPT") || std::atoi(std::getenv("SPARK_TP4_PF_REP_MOE_OPT")) != 0;
   const bool rep_moe_opt = rep_moe_env && fuses && !moe_fp4 && !w.moe.w73 && M <= 256;
   const int ag_s = p.ag_slices;
   p.ag_slices = 1;
   static const int fp8_ag_ov_f = [] {
-    const char* e = std::getenv("DSGB10_PF_FP8_AG_OVERLAP");
+    const char* e = std::getenv("SPARK_TP4_PF_FP8_AG_OVERLAP");
     return e ? std::atoi(e) : 0;
   }();
   const bool early_ag = (ag_s == 1) && ((((dp_sh && had_fp4) || (dp_sh && p.dp_attn && !moe_fp4 && fp8_ag_ov_f >= 1) || (!dp_sh && rep_moe_opt)) && ag_split));
@@ -1328,7 +1328,7 @@ void Model::Impl::ffn_p(int L, int M) {
   } else {
     comm::allgather_multi(pf_ag_ch(ch), ag, 4, st);
   }
-#ifdef DSGB10_NVTX
+#ifdef SPARK_TP4_NVTX
   if (route_dump_dir() && rank == 0) dump_routes(p, L, M, st);
 #endif
   if (pr) prof_rec(p, Prefill::kPrMoeUp, st);
@@ -1368,19 +1368,19 @@ void Model::Impl::ffn_p(int L, int M) {
   }
   if (pr) prof_rec(p, Prefill::kPrMoeDownRs, st);
   static const int fstrips = [] {
-    const char* e = getenv("DSGB10_PF_FUSE_STRIPS");
+    const char* e = getenv("SPARK_TP4_PF_FUSE_STRIPS");
     int v = e ? atoi(e) : 0;
     return (v == 1 || v == 2 || v == 4) ? v : 0;
   }();
   const bool use_fuse_bf16rs = !w.moe.w73 && fuses && moe_bf16rs && fstrips > 0;
-  static const bool fuse_hc_post = std::getenv("DSGB10_W73_FUSE_HC_POST") && std::atoi(std::getenv("DSGB10_W73_FUSE_HC_POST")) != 0;
+  static const bool fuse_hc_post = std::getenv("SPARK_TP4_W73_FUSE_HC_POST") && std::atoi(std::getenv("SPARK_TP4_W73_FUSE_HC_POST")) != 0;
   const bool do_fuse_hc = w.moe.w73 && fuse_hc_post && (L + 1 < kLayers) && (opt.wave_probe == 0);
   if (w.moe.w73) {
     const dsk::W73HcPost hcp = do_fuse_hc ? dsk::W73HcPost{p.mid, p.f_post, p.f_comb, p.x} : dsk::W73HcPost{};
     dsk::moe_prefill_w73_down_rs(ch, p.moe_ws, M, kExperts, Q, w.moe, dp_sh ? p.sh_sub : nullptr, !dp_sh,
                                  p.sub, kDim, st, hcp);
   } else if (use_at) {
-    static const bool at_auto = !std::getenv("DSGB10_PF_MOE_AT_AUTO") || std::atoi(std::getenv("DSGB10_PF_MOE_AT_AUTO")) != 0;
+    static const bool at_auto = !std::getenv("SPARK_TP4_PF_MOE_AT_AUTO") || std::atoi(std::getenv("SPARK_TP4_PF_MOE_AT_AUTO")) != 0;
     const int ng = (at_auto && moe_fp4 && p.moe_at == 10 && p.moe_at_bf16 && M > 4096) ? 20 : p.moe_at;
     const int scols = kDim / ng;
     const size_t strip_bytes = (size_t)4 * Q * scols * (p.moe_at_bf16 ? 2 : 4);
@@ -1388,7 +1388,7 @@ void Model::Impl::ffn_p(int L, int M) {
       if (c >= 2) CUDA_CHECK(cudaStreamWaitEvent(st, p.ev_rs_done[c & 1], 0));
       void* sbuf = p.ymoe_strip[c & 1];
       static const bool zero_on_consume = [] {
-        const char* e = std::getenv("DSGB10_PF_ZERO_ON_CONSUME");
+        const char* e = std::getenv("SPARK_TP4_PF_ZERO_ON_CONSUME");
         return e && std::atoi(e) != 0;
       }();
       if (!zero_on_consume) CUDA_CHECK(cudaMemsetAsync(sbuf, 0, strip_bytes, st));
@@ -1635,14 +1635,14 @@ void Model::Impl::ced_replay(int P, const std::vector<std::pair<int, uint8_t*>>&
   Prefill& p = *pf;
   const int rep_n = p.ced_replay_n();
   const int s = P - rep_n, M = rep_n;
-#ifdef DSGB10_NVTX
+#ifdef SPARK_TP4_NVTX
   g_dump_a = s;
 #endif
   for (int q = s; q < P; ++q)
     if (p.ced_pos[q % rep_n] != q) die("model: CED replay of [%d, %d) without the encoder's position %d", s, P, q);
   p.rq = q_rows(M), p.r0 = rank * p.rq, p.n = std::max(0, std::min(p.rq, M - p.r0));
   p.a_cur = s;
-  static const bool ced_a2a = !std::getenv("DSGB10_PF_CED_A2A") || std::atoi(std::getenv("DSGB10_PF_CED_A2A")) != 0;
+  static const bool ced_a2a = !std::getenv("SPARK_TP4_PF_CED_A2A") || std::atoi(std::getenv("SPARK_TP4_PF_CED_A2A")) != 0;
   if (ced_a2a) {
     // Wave 3A/5K: compact (rep_n/4)-row/rank all-to-all (32 rows/rank at 128, 128 rows/rank at 512).
     const int q_rep = rep_n / kRanks;
@@ -1716,7 +1716,7 @@ void Model::Impl::ced_replay(int P, const std::vector<std::pair<int, uint8_t*>>&
       ffn_p(L, M);
     }
   } else if (!p.ced_pyramid) {
-    static const bool l39_m1 = !std::getenv("DSGB10_PF_L39_M1") || std::atoi(std::getenv("DSGB10_PF_L39_M1")) != 0;
+    static const bool l39_m1 = !std::getenv("SPARK_TP4_PF_L39_M1") || std::atoi(std::getenv("SPARK_TP4_PF_L39_M1")) != 0;
     loop_pass = 0;
     for (int L = 20; L < kLayers; ++L) {
       NVTX_RANGE("rep L%02d", L);
@@ -1731,7 +1731,7 @@ void Model::Impl::ced_replay(int P, const std::vector<std::pair<int, uint8_t*>>&
   } else {
     // Wave 5K: Tapered Pyramid-CED (L20..23:512, L24..27:448, L28..31:384, L32..35:320, L36..39:256).
     // Every taper boundary matches idx_src(L) (L=20,24,28,32,36), so each stage refreshes its own top-k.
-    static const bool l39_m1 = !std::getenv("DSGB10_PF_L39_M1") || std::atoi(std::getenv("DSGB10_PF_L39_M1")) != 0;
+    static const bool l39_m1 = !std::getenv("SPARK_TP4_PF_L39_M1") || std::atoi(std::getenv("SPARK_TP4_PF_L39_M1")) != 0;
     loop_pass = 0;
     int m_cur = rep_n, s_cur = s;
     for (int L = 20; L < kLayers; ++L) {
@@ -1847,10 +1847,10 @@ k_prompt_lp_stats(const float* __restrict__ logits, int vocab0, int vocab_part,
 uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, const std::vector<int>& snap_pos,
                               bool ced, comm::Ring* ring, float* prompt_lp, int total_prompt, int next_m) {
   NVTX_RANGE("chunk a=%d M=%d%s%s", a, M, ced ? " ced" : "", sp ? " sample" : "");
-  // DSGB10_HANG_TAG: b0=251 表示 prefill，b1=阶段，b2=层号，b3=层内子阶段。
+  // SPARK_TP4_HANG_TAG: b0=251 表示 prefill，b1=阶段，b2=层号，b3=层内子阶段。
   tag_gpu(st, 0, 251); tag_gpu(st, 1, 1); tag_gpu(st, 2, 0); tag_gpu(st, 3, 0);
   if (!bound) die("model: prefill before bind");
-  dsk::l2pf_tune_poll();  // DSGB10_L2PF=@FILE
+  dsk::l2pf_tune_poll();  // SPARK_TP4_L2PF=@FILE
   prefill_alloc();
   Prefill& p = *pf;
   if (M < 1 || M > p.cap || a < 0 || a + M > slot_ctx_[cur_slot]) die("model: bad prefill [%d, +%d) in slot %d", a, M, cur_slot);
@@ -1863,7 +1863,7 @@ uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, cons
   kv_ensure(cur_slot, a + kRanks * q_rows(M));  // the all-gathers write whole parts per rank
   drain();  // the decode buffers and the Engram sets are free; earlier steps' state is in place
   tag_gpu(st, 1, 2);
-  dsk::prefill_tune_poll();  // DSGB10_PF_TUNE=@FILE
+  dsk::prefill_tune_poll();  // SPARK_TP4_PF_TUNE=@FILE
   // this chunk's Engram lookups, unless prefill_lookup() started them
   int set = -1;
   for (int k = 0; k < 2; ++k)
@@ -1898,7 +1898,7 @@ uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, cons
     });
   if (ced && a != p.ced_end) std::fill(p.ced_pos, p.ced_pos + p.ced_replay_n(), -1);  // a new run of positions
   p.ced_end = ced ? a + M : -1;
-#ifdef DSGB10_NVTX
+#ifdef SPARK_TP4_NVTX
   g_dump_a = a;
 #endif
   if (p.prof) {
@@ -1975,7 +1975,7 @@ uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, cons
       tag_gpu(st, 3, 2);
       if (spec) spec_prefill_hidden(L, a, M, snap_pos);
       if (!ced && L >= 37 && !feat_dir().empty()) feat_hidden(p, L, st);
-      static const bool l39_m1_pf = !std::getenv("DSGB10_PF_L39_M1") || std::atoi(std::getenv("DSGB10_PF_L39_M1")) != 0;
+      static const bool l39_m1_pf = !std::getenv("SPARK_TP4_PF_L39_M1") || std::atoi(std::getenv("SPARK_TP4_PF_L39_M1")) != 0;
       tag_gpu(st, 3, 4);
       if (l39_m1_pf && !ced && !want_plp && L == kLayers - 1 && sp != nullptr && M > 1 && feat_dir().empty() &&
           !active_loop_lora(L) && !(opt.wave_probe >> L & 1)) {
@@ -2350,7 +2350,7 @@ void Model::Impl::attention_p_batch(int L, int M, int N, const int* off, const i
   attn::kv_write_packed(U(p.kvx), U(w.kv_norm), p.pos, tab, p.lin_kv, p.lin_sc, ring_win, M, st, p.seg_len,
                         any_warm ? p.seg_base : nullptr);
   emit_comp();
-  static const bool rep_fp4 = getenv("DSGB10_PF_REPLAY_FP4") && atoi(getenv("DSGB10_PF_REPLAY_FP4")) != 0;
+  static const bool rep_fp4 = getenv("SPARK_TP4_PF_REPLAY_FP4") && atoi(getenv("SPARK_TP4_PF_REPLAY_FP4")) != 0;
   const bool use_rep_fp4 = rep_fp4 && p.dense_fp4 && !fp8_L && L >= 20 && L < kLayers - 1 && w.wqb_4 && w.wob_4;
   auto run_batch_idx = [&] {
     if (!need_idx) return;
@@ -2710,7 +2710,7 @@ uint64_t Model::Impl::prefill_batch(int N, const int* slots, const int* lens, co
   in.sbatch = 0;
   in.spec = ops::kSpecOff;
   ops::step_in(in_h, in_ctr, fb, in_d, st);
-  static const bool head_gemm = !getenv("DSGB10_HEAD_GEMM") || atoi(getenv("DSGB10_HEAD_GEMM")) != 0;
+  static const bool head_gemm = !getenv("SPARK_TP4_HEAD_GEMM") || atoi(getenv("SPARK_TP4_HEAD_GEMM")) != 0;
   if (N >= 32 && head_coded && head_gemm)
     dsk::gemm_bf16x_head(yraw, norm_w, kNormEps, N, head, kVocabPart, kDim, logits, hfin, st);
   else if (N > kDecodeRows)

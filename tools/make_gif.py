@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_gif.py: render the animated README demo GIF (English / Chinese) for sparking.
+"""make_gif.py: render the animated README demo GIF (English / Chinese) for spark-tp4.
 
 Uses the same numbers and visual language as tools/make_art.py. Frames are rendered
 with Pillow and encoded to a compact GIF with ffmpeg (palettegen / paletteuse).
@@ -130,7 +130,7 @@ def scene_banner(nums, frames):
         d = ImageDraw.Draw(im)
         d.rounded_rectangle([10 * S, 10 * S, (LW - 10) * S, (LH - 10) * S],
                             radius=14 * S, fill=CARD_BG, outline=FRAME, width=S)
-        brand = "sparking"
+        brand = "spark-tp4"
         face = fm(58, True)
         tw = d.textlength(brand, font=face) / S
         left = (LW - tw - 52) / 2
@@ -247,7 +247,7 @@ def scene_outro(nums, frames):
         d = ImageDraw.Draw(im)
         d.rounded_rectangle([10 * S, 10 * S, (LW - 10) * S, (LH - 10) * S],
                             radius=14 * S, fill=CARD_BG, outline=FRAME, width=S)
-        brand = "sparking"
+        brand = "spark-tp4"
         face = fm(56, True)
         tw = d.textlength(brand, font=face) / S
         left = (LW - tw - 50) / 2
@@ -268,7 +268,7 @@ def scene_outro(nums, frames):
 
 def main():
     global ZH
-    ap = argparse.ArgumentParser(description="Render the sparking README demo GIF")
+    ap = argparse.ArgumentParser(description="Render the spark-tp4 README demo GIF")
     ap.add_argument("numbers", type=argparse.FileType("r", encoding="utf-8"))
     ap.add_argument("output")
     ap.add_argument("--zh", action="store_true", help="Use Simplified Chinese labels")
@@ -284,7 +284,7 @@ def main():
     scene_prefill(nums, 24)
     scene_outro(nums, 12)
 
-    tmp = tempfile.mkdtemp(prefix="sparking_gif_")
+    tmp = tempfile.mkdtemp(prefix="spark-tp4_gif_")
     try:
         for i, im in enumerate(frames_out):
             im.save(os.path.join(tmp, f"f_{i:03d}.png"))

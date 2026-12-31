@@ -7,8 +7,8 @@
 #   gate_inputs.py edit DIR RUN INDEX.jsonl [--sel off:0,max:0] [--tag r2] [--sampling greedy|default]
 #       one run of an editbench.py index (--traces): its turns of those thinking settings and repeats (default all)
 #   gate_inputs.py served DIR RUN INDEX.jsonl [--tag sd] [--sampling greedy|default]
-#       one run of serve_traces.py's index (prompts sent through dsfront, the same fields)
-# --sampling: how the outputs were decoded, greedy or dsfront's defaults (T 1.0, top-p 0.95; the default)
+#       one run of serve_traces.py's index (prompts sent through spark-tp4-front, the same fields)
+# --sampling: how the outputs were decoded, greedy or spark-tp4-front's defaults (T 1.0, top-p 0.95; the default)
 import json, os, sys
 
 USAGE = ("gate_inputs.py edit|served DIR RUN INDEX.jsonl [--sel THINKING:REP,...] [--tag TAG] [--sampling greedy|default]")

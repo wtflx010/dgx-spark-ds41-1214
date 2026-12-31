@@ -1,7 +1,7 @@
 // Checks the prefill attention-side kernels (prefill_attn/index/comp/mhc.cu) against engine/attn's kernels
 // on synthetic long-context state, and against the reference cases of engine/attn/tests (gen_attn.py,
 // gen_mhc.py) like attn_tests does.
-// usage: test_pattn [case root, default ~/dsgb10-data/attntests ("" for it)] [only: attn|index|comp|mhc]
+// usage: test_pattn [case root, default ~/spark_tp4-data/attntests ("" for it)] [only: attn|index|comp|mhc]
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -921,7 +921,7 @@ void test_mhc_rows() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  g_root = argc > 1 && argv[1][0] ? argv[1] : std::string(getenv("HOME")) + "/dsgb10-data/attntests";
+  g_root = argc > 1 && argv[1][0] ? argv[1] : std::string(getenv("HOME")) + "/spark_tp4-data/attntests";
   std::string only = argc > 2 ? argv[2] : "";
   auto want = [&](const char* s) { return only.empty() || only == s; };
   if (want("attn")) {

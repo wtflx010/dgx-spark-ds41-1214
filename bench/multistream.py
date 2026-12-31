@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Multi-stream decode (docs/batching.md, B3): S requests at once, bench.py's four contents at 512 tokens
-each (cycling when S > 4), through an OpenAI-compatible front (dsfront); or S token prompts (cut from a
+each (cycling when S > 4), through an OpenAI-compatible front (spark-tp4-front); or S token prompts (cut from a
 tokens file) through the engine's socket (serve_test's protocol). Prints each stream's first token and
 decode rate, the total over the wall from the first submit to the last end and over the window every
 stream was decoding in, and, with --log, the engine's batch lines that came during the run
 ("serve: batch of N: ... drafts: ..."), summed.
 
   python3 bench/multistream.py --url http://127.0.0.1:8888/v1 --key-file F --model M --streams 1,2,3,4
-  python3 bench/multistream.py --socket /tmp/dsgb10-engine.sock --streams 2,4 --log ~/dsgb10/logs/dsgb10_rank.0.log
+  python3 bench/multistream.py --socket /tmp/spark_tp4-engine.sock --streams 2,4 --log ~/spark_tp4/logs/spark-tp4-rank.0.log
 """
 import argparse
 import json
@@ -153,7 +153,7 @@ def main():
     ap.add_argument('--key-file', default='')
     ap.add_argument('--model', default='')
     ap.add_argument('--socket', default='', help="the engine's socket instead of the front")
-    ap.add_argument('--tokens', default='/data/dsgb10/golden/synth270k/tokens.npy', help='--socket: the prompts')
+    ap.add_argument('--tokens', default='/data/spark_tp4/golden/synth270k/tokens.npy', help='--socket: the prompts')
     ap.add_argument('--prompt', type=int, default=1024, help='--socket: prompt tokens per stream')
     ap.add_argument('--streams', default='1,2,3,4')
     ap.add_argument('--max-tokens', type=int, default=512)

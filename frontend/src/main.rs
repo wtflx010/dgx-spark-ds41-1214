@@ -1,4 +1,4 @@
-use dsfront::tokenizer::Tokenizer;
+use spark_tp4_front::tokenizer::Tokenizer;
 use std::io::BufRead;
 use std::time::Instant;
 
@@ -7,10 +7,10 @@ const DEFAULT_TOKENIZER: &str = "/data/models/DeepSeek-V4.1-Flash-1214-FP8/token
 fn usage() -> ! {
     eprintln!(
         "usage:
-  dsfront serve [options]                             the OpenAI-compatible server
+  spark-tp4-front serve [options]                             the OpenAI-compatible server
       --listen ADDR             127.0.0.1:18890; repeat it for more (loopback or specific addresses;
                                 never 0.0.0.0 or ::)
-      --engine-socket PATH      /tmp/dsgb10-engine.sock
+      --engine-socket PATH      /tmp/spark_tp4-engine.sock
       --api-key-file PATH       require this bearer key (the file's content, trimmed)
       --model-name NAME         deepseek-v4.1-flash
       --max-tokens N            default and cap for max_tokens: 32768
@@ -23,7 +23,7 @@ fn usage() -> ! {
       --no-thinking             thinking off when a request does not say (the default; the later
                                 of --thinking and --no-thinking wins); requests can override it
       --prediction              pass a request's `prediction` (OpenAI's predicted outputs: type content)
-                                to the engine as drafts (an engine with DSGB10_COPY=1 only; off: ignored)
+                                to the engine as drafts (an engine with SPARK_TP4_COPY=1 only; off: ignored)
       --prediction-max N        the most prediction tokens sent: 65536
       --temperature T --top-p P sampling defaults: 1.0 and 0.95
       --no-loop-guard           do not stop repetition loops
@@ -50,17 +50,17 @@ fn usage() -> ! {
                                 together: 80000 (two full requests). A request with images that does
                                 not fit is answered 429 with Retry-After: 5 at once; text requests are
                                 never counted. Not below --max-image-rows
-  dsfront admin --socket PATH <command>               one command to a server's admin socket; prints
+  spark-tp4-front admin --socket PATH <command>               one command to a server's admin socket; prints
                                                       the answer (docs/engine.md, \"Launch and stop\")
-  dsfront mock-engine [options]                       a rank-0 stand-in (docs/protocol.md)
-      --socket PATH             /tmp/dsgb10-engine.sock
+  spark-tp4-front mock-engine [options]                       a rank-0 stand-in (docs/protocol.md)
+      --socket PATH             /tmp/spark_tp4-engine.sock
       --delay-ms N              per generated token: 5
       --prefill-tps N           simulated prefill tokens/s: 20000
       --max-context N           1048576
-  dsfront tokcheck <cases.jsonl>                      compare against reference ids ({{\"text\",\"ids\"}} per line)
-  dsfront enccheck <cases.jsonl> [--encoding E]       compare the chat encoding with encoding.py's (tools/gen_encoding_cases.py)
-  dsfront tokenize <file>                             print ids of a file's text
-  dsfront tokbench <file>                             tokenisation throughput
+  spark-tp4-front tokcheck <cases.jsonl>                      compare against reference ids ({{\"text\",\"ids\"}} per line)
+  spark-tp4-front enccheck <cases.jsonl> [--encoding E]       compare the chat encoding with encoding.py's (tools/gen_encoding_cases.py)
+  spark-tp4-front tokenize <file>                             print ids of a file's text
+  spark-tp4-front tokbench <file>                             tokenisation throughput
   every command that tokenises takes --tokenizer PATH ({DEFAULT_TOKENIZER})"
     );
     std::process::exit(2)
@@ -76,9 +76,9 @@ fn parse_opt<T: std::str::FromStr>(args: &[String], name: &str, default: T) -> T
     }
 }
 
-fn encoding_opt(args: &[String]) -> dsfront::encoding::Encoding {
-    opt(args, "--encoding").map_or(dsfront::encoding::Encoding::V41_1214, |v| {
-        dsfront::encoding::Encoding::parse(&v).unwrap_or_else(|e| {
+fn encoding_opt(args: &[String]) -> spark_tp4_front::encoding::Encoding {
+    opt(args, "--encoding").map_or(spark_tp4_front::encoding::Encoding::V41_1214, |v| {
+        spark_tp4_front::encoding::Encoding::parse(&v).unwrap_or_else(|e| {
             eprintln!("{e}");
             std::process::exit(2)
         })
@@ -90,7 +90,7 @@ fn runtime() -> tokio::runtime::Runtime {
 }
 
 fn serve(args: &[String]) {
-    use dsfront::server::{router, App, ServerConfig};
+    use spark_tp4_front::server::{router, App, ServerConfig};
     let mut listen: Vec<std::net::SocketAddr> = opts(args, "--listen")
         .iter()
         .map(|v| {
@@ -119,7 +119,7 @@ fn serve(args: &[String]) {
                 eprintln!("warning: {} has mode {:04o}; recommend chmod 0600", p.display(), mode);
             }
         }
-        dsfront::server::read_api_key_file_safe(p).unwrap_or_else(|e| {
+        spark_tp4_front::server::read_api_key_file_safe(p).unwrap_or_else(|e| {
             eprintln!("{e}");
             std::process::exit(1)
         })
@@ -152,9 +152,9 @@ fn serve(args: &[String]) {
     let table = opt(args, "--table-file").map(std::path::PathBuf::from);
     let table_age_s = (parse_opt(args, "--table-days", 7f64) * 86400.0) as u64;
     let tok = std::sync::Arc::new(load_tokenizer(args));
-    let socket = opt(args, "--engine-socket").unwrap_or_else(|| dsfront::protocol::DEFAULT_SOCKET.into());
+    let socket = opt(args, "--engine-socket").unwrap_or_else(|| spark_tp4_front::protocol::DEFAULT_SOCKET.into());
     runtime().block_on(async move {
-        let engine = dsfront::engine::EngineClient::start(socket.into());
+        let engine = spark_tp4_front::engine::EngineClient::start(socket.into());
         let app = App::new(cfg, tok, engine);
         if let Some(t) = &table {
             eprintln!("{}", app.load_sessions(t, table_age_s));
@@ -163,7 +163,7 @@ fn serve(args: &[String]) {
         if let Some(path) = admin {
             let (gate, engine) = (app.gate.clone(), app.engine.clone());
             tokio::spawn(async move {
-                if let Err(e) = dsfront::gate::admin(gate, engine, path.clone().into()).await {
+                if let Err(e) = spark_tp4_front::gate::admin(gate, engine, path.clone().into()).await {
                     eprintln!("admin socket {path}: {e}");
                     std::process::exit(1);
                 }
@@ -251,14 +251,14 @@ fn admin(args: &[String]) {
 }
 
 fn mock_engine(args: &[String]) {
-    let cfg = dsfront::mock::MockConfig {
-        socket: opt(args, "--socket").unwrap_or_else(|| dsfront::protocol::DEFAULT_SOCKET.into()).into(),
+    let cfg = spark_tp4_front::mock::MockConfig {
+        socket: opt(args, "--socket").unwrap_or_else(|| spark_tp4_front::protocol::DEFAULT_SOCKET.into()).into(),
         tok: std::sync::Arc::new(load_tokenizer(args)),
         delay: std::time::Duration::from_millis(parse_opt(args, "--delay-ms", 5u64)),
         prefill_tok_per_s: parse_opt(args, "--prefill-tps", 20000f64),
         max_context: parse_opt(args, "--max-context", 1048576u32),
     };
-    if let Err(e) = runtime().block_on(dsfront::mock::run(cfg)) {
+    if let Err(e) = runtime().block_on(spark_tp4_front::mock::run(cfg)) {
         eprintln!("mock engine: {e}");
         std::process::exit(1);
     }
@@ -281,7 +281,7 @@ fn opts(args: &[String], name: &str) -> Vec<String> {
 
 /// --max-body-mb: the body limit in bytes (64 MiB unless raised).
 fn max_body_bytes(args: &[String]) -> usize {
-    let default_mb = dsfront::server::DEFAULT_MAX_BODY_BYTES >> 20;
+    let default_mb = spark_tp4_front::server::DEFAULT_MAX_BODY_BYTES >> 20;
     let mb = parse_opt(args, "--max-body-mb", default_mb);
     if !(1..=4096).contains(&mb) {
         eprintln!("bad value for --max-body-mb: {mb} (1 to 4096)");
@@ -292,7 +292,7 @@ fn max_body_bytes(args: &[String]) -> usize {
 
 /// --max-image-rows: 1 to what the engine's frame has room for (100 images of 1100 rows).
 fn max_image_rows(args: &[String]) -> usize {
-    use dsfront::vision::{DEFAULT_MAX_IMAGE_ROWS, MAX_TOTAL_IMAGE_ROWS};
+    use spark_tp4_front::vision::{DEFAULT_MAX_IMAGE_ROWS, MAX_TOTAL_IMAGE_ROWS};
     let n = parse_opt(args, "--max-image-rows", DEFAULT_MAX_IMAGE_ROWS);
     if !(1..=MAX_TOTAL_IMAGE_ROWS).contains(&n) {
         eprintln!("bad value for --max-image-rows: {n} (1 to {MAX_TOTAL_IMAGE_ROWS})");
@@ -304,7 +304,7 @@ fn max_image_rows(args: &[String]) -> usize {
 /// --max-image-rows-in-flight: from --max-image-rows (below it a full request could never run) up.
 fn max_image_rows_in_flight(args: &[String]) -> usize {
     let one = max_image_rows(args);
-    let n = parse_opt(args, "--max-image-rows-in-flight", dsfront::vision::DEFAULT_MAX_IMAGE_ROWS_IN_FLIGHT.max(one));
+    let n = parse_opt(args, "--max-image-rows-in-flight", spark_tp4_front::vision::DEFAULT_MAX_IMAGE_ROWS_IN_FLIGHT.max(one));
     if n < one {
         eprintln!("bad value for --max-image-rows-in-flight: {n} (not below --max-image-rows, {one})");
         std::process::exit(2);
@@ -322,15 +322,15 @@ mod limit_tests {
 
     #[test]
     fn request_limits() {
-        assert_eq!(max_body_bytes(&args("dsfront serve")), 64 << 20, "the body limit is 64 MiB unless raised");
-        assert_eq!(max_body_bytes(&args("dsfront serve --max-body-mb 256")), 256 << 20);
-        assert_eq!(max_image_rows(&args("dsfront serve")), 40_000);
-        assert_eq!(max_image_rows(&args("dsfront serve --max-image-rows 99400")), 99_400);
-        assert_eq!(max_image_rows_in_flight(&args("dsfront serve")), 80_000, "two full requests unless set");
-        assert_eq!(max_image_rows_in_flight(&args("dsfront serve --max-image-rows-in-flight 40000")), 40_000);
-        assert_eq!(max_image_rows_in_flight(&args("dsfront serve --max-image-rows-in-flight 200000")), 200_000);
+        assert_eq!(max_body_bytes(&args("spark-tp4-front serve")), 64 << 20, "the body limit is 64 MiB unless raised");
+        assert_eq!(max_body_bytes(&args("spark-tp4-front serve --max-body-mb 256")), 256 << 20);
+        assert_eq!(max_image_rows(&args("spark-tp4-front serve")), 40_000);
+        assert_eq!(max_image_rows(&args("spark-tp4-front serve --max-image-rows 99400")), 99_400);
+        assert_eq!(max_image_rows_in_flight(&args("spark-tp4-front serve")), 80_000, "two full requests unless set");
+        assert_eq!(max_image_rows_in_flight(&args("spark-tp4-front serve --max-image-rows-in-flight 40000")), 40_000);
+        assert_eq!(max_image_rows_in_flight(&args("spark-tp4-front serve --max-image-rows-in-flight 200000")), 200_000);
         // a raised request cap raises the default with it: one full request always fits
-        assert_eq!(max_image_rows_in_flight(&args("dsfront serve --max-image-rows 99400")), 99_400);
+        assert_eq!(max_image_rows_in_flight(&args("spark-tp4-front serve --max-image-rows 99400")), 99_400);
     }
 }
 
@@ -402,7 +402,7 @@ fn tokcheck(args: &[String]) {
 
 /// Compare encoding.rs with encoding.py's output (tools/gen_encoding_cases.py).
 fn enccheck(args: &[String]) {
-    use dsfront::encoding::{encode_messages, parse_message_from_completion_text, Delta, EncodeOptions, StreamParser, ThinkingMode};
+    use spark_tp4_front::encoding::{encode_messages, parse_message_from_completion_text, Delta, EncodeOptions, StreamParser, ThinkingMode};
     use serde_json::Value;
     let path = args.get(2).unwrap_or_else(|| usage());
     let f = std::fs::File::open(path).unwrap_or_else(|e| {
@@ -590,10 +590,10 @@ mod tests {
 
     #[test]
     fn thinking_flags() {
-        assert!(!default_thinking(&args("dsfront serve")), "off unless asked for");
-        assert!(default_thinking(&args("dsfront serve --thinking")));
-        assert!(!default_thinking(&args("dsfront serve --no-thinking")));
-        assert!(!default_thinking(&args("dsfront serve --thinking --no-thinking")), "the later flag wins");
-        assert!(default_thinking(&args("dsfront serve --no-thinking --model-name m --thinking")));
+        assert!(!default_thinking(&args("spark-tp4-front serve")), "off unless asked for");
+        assert!(default_thinking(&args("spark-tp4-front serve --thinking")));
+        assert!(!default_thinking(&args("spark-tp4-front serve --no-thinking")));
+        assert!(!default_thinking(&args("spark-tp4-front serve --thinking --no-thinking")), "the later flag wins");
+        assert!(default_thinking(&args("spark-tp4-front serve --no-thinking --model-name m --thinking")));
     }
 }

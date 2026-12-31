@@ -11,7 +11,7 @@ First consolidated release of **dgx-spark-ds41-1214**: a complete, production-or
 - Engram row store with S3-FIFO prefetch, hot cache, and per-rank sharding; CED compressed-context prefill/decode.
 
 ### Networking
-- Switchless 200G ConnectX-7 dual-domain RoCE v2 ring with per-op hybrid direct/relay routing (`DSGB10_RING_DIRECT`), dynamic RoCEv2 GID auto-probe, and optional hardware ASIC hairpin forwarding (`cx7-hairpin`, 2.30 µs two-hop, ~196 Gb/s).
+- Switchless 200G ConnectX-7 dual-domain RoCE v2 ring with per-op hybrid direct/relay routing (`SPARK_TP4_RING_DIRECT`), dynamic RoCEv2 GID auto-probe, and optional hardware ASIC hairpin forwarding (`cx7-hairpin`, 2.30 µs two-hop, ~196 Gb/s).
 - Bounded relay buffers, CQE completion bitmask, watermark gating, bootstrap parity checks, optional `SCHED_FIFO` proxy, and a regression test for the pipelined reduce-scatter send-buffer hazard.
 
 ### Scheduling and memory
@@ -21,7 +21,7 @@ First consolidated release of **dgx-spark-ds41-1214**: a complete, production-or
 
 ### Operations, security, and multimodal
 - `service.sh` supervisor on rank 0 with automatic restart, bounded backoff, ring lock and ring lending, page-cache/swap/fstrim hygiene, GPU clock lock, and IRQ affinity tuning.
-- `--step-timeout` watchdog with `hang_diag` stage tags; `memwatch`; `/health`; Prometheus `/metrics` (`dsgb10:` prefix).
+- `--step-timeout` watchdog with `hang_diag` stage tags; `memwatch`; `/health`; Prometheus `/metrics` (`spark_tp4:` prefix).
 - Constant-time API key auth with hot reload, CSRF/Origin checks, control-token isolation (`--encoding 1214`), bounded request bodies, and an SSRF-hardened vision fetcher.
 - Multimodal image/video input with sparse image prefix reuse.
 

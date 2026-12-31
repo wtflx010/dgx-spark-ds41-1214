@@ -17,7 +17,7 @@ import pld_study as S
 
 USAGE = "gate_study.py DIR [--check] [--cal] [--replay] [--sweep] [--tables] [--ss] [--sets name=RUN+RUN,...] [--only a,b]"
 NDEP = 5
-TOP_P = 0.95                                     # dsfront's default sampling: T 1.0, top-p 0.95
+TOP_P = 0.95                                     # spark-tp4-front's default sampling: T 1.0, top-p 0.95
 DC = S.DC                                        # today's gate: survival[j - 1] >= lambda * dC (cmd.h spec_cost)
 ROW_MS = [21.10, 25.38, 29.26, 32.76, 35.61, 38.70]  # --spec-row-ms's default: a step verifying 0..5 drafts
 T_CHAIN = [None, 21.1, 24.5, 28.0, 31.2, 34.5, 37.3]  # the tree study's chain steps by rows (its probability gate)

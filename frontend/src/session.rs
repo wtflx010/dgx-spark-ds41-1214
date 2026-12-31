@@ -1286,7 +1286,7 @@ mod tests {
     #[test]
     fn a_saved_table_finds_its_sessions_again() {
         let Ok(tok) = Tokenizer::from_file(TOKENIZER) else { return };
-        let dir = std::env::temp_dir().join(format!("dsfront-table-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("spark-tp4-front-table-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("front.table");
@@ -1583,7 +1583,7 @@ mod tests {
     #[test]
     fn a_table_of_the_previous_format_is_refused() {
         let Ok(tok) = Tokenizer::from_file(TOKENIZER) else { return };
-        let dir = std::env::temp_dir().join(format!("dsfront-old-table-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("spark-tp4-front-old-table-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("front.table");
@@ -1601,7 +1601,7 @@ mod tests {
     #[test]
     fn a_saved_table_keeps_its_images() {
         let Ok(tok) = Tokenizer::from_file(TOKENIZER) else { return };
-        let dir = std::env::temp_dir().join(format!("dsfront-image-table-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("spark-tp4-front-image-table-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("front.table");

@@ -1,6 +1,6 @@
 # User, Agent Integration, Benchmark & Developer Guide
 
-This guide covers the API surface of `dsfront`, Coding Agent configuration (**Claude Code**, **OpenAI Codex CLI**, **Cursor / OpenAI SDKs**), security controls, the test suite, and how to reproduce the benchmark numbers for **dgx-spark-ds41-1214** on **4× NVIDIA DGX Spark (`GB10`, `sm_121a`)**.
+This guide covers the API surface of `spark-tp4-front`, Coding Agent configuration (**Claude Code**, **OpenAI Codex CLI**, **Cursor / OpenAI SDKs**), security controls, the test suite, and how to reproduce the benchmark numbers for **dgx-spark-ds41-1214** on **4× NVIDIA DGX Spark (`GB10`, `sm_121a`)**.
 
 Architecture background: [ARCHITECTURE.md](ARCHITECTURE.md). Deployment: [DEPLOY_AGENT.md](../DEPLOY_AGENT.md) · [DEPLOY.zh-CN.md](DEPLOY.zh-CN.md).
 
@@ -13,10 +13,10 @@ The stack runs `DeepSeek-V4.1-Flash-1214` at full target precision (`ENABLE_OEA=
 ```text
 Clients & Coding Agents (Claude Code / Codex CLI / Cursor / OpenAI SDK)
                                    │
-                         HTTP / SSE│<rank0-ip>:8888 (dsfront)
+                         HTTP / SSE│<rank0-ip>:8888 (spark-tp4-front)
                                    ▼
  ┌─────────────────────────────────────────────────────────────────────────┐
- │ dsfront (Rust axum/tokio, --encoding 1214, <250ms key reload)           │
+ │ spark-tp4-front (Rust axum/tokio, --encoding 1214, <250ms key reload)           │
  │  • OpenAI /v1/chat/completions, /v1/completions, /v1/responses          │
  │  • Anthropic /v1/messages, /v1/messages/count_tokens & Claude probes    │
  │  • SGLang ops (/tokenize, /detokenize, /flush_cache, /get_model_info)   │
@@ -26,7 +26,7 @@ Clients & Coding Agents (Claude Code / Codex CLI / Cursor / OpenAI SDK)
                           UNIX IPC │engine.sock
                                    ▼
  ┌─────────────────────────────────────────────────────────────────────────┐
- │ dsgb10_rank (Rank 0..3, CUDA 13.5 FULL-LTO, sm_121a, 16 × 1M Slots)     │
+ │ spark-tp4-rank (Rank 0..3, CUDA 13.5 FULL-LTO, sm_121a, 16 × 1M Slots)     │
  │  • 200G ConnectX-7 Dual-Domain RDMA Ring + ASIC Hairpin (2.30 µs 2-hop) │
  │  • WIDE=128 Tensor-Core speculative batching (DSpark + Consensus PLD)   │
  │  • Dynamic Mixed P+D piggybacking + hot draft continuation              │
@@ -50,7 +50,7 @@ Prerequisites on Rank 0 (`aarch64` Ubuntu 24.04 / DGX OS):
 cmake -S engine -B engine/build \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CUDA_COMPILER="$HOME/cuda135/bin/nvcc" \
-  -DDSGB10_LTO=FULL
+  -DSPARK_TP4_LTO=FULL
 cmake --build engine/build -j20
 
 # 2. Build the Rust HTTP/SSE frontend
@@ -68,7 +68,7 @@ Follow [DEPLOY_AGENT.md](../DEPLOY_AGENT.md) for first-time setup. To start or r
 
 ### 2.3 GB10 unified-memory hygiene
 
-On NVIDIA Grace-Blackwell `GB10`, CPU and GPU share the `128 GiB` LPDDR5X pool. Drop clean Linux page cache across all 4 nodes prior to starting `dsgb10_rank` so full unified RAM remains available for the KV session store (`serve-tp4-ring-cu135.sh` automates this when `sudo` is passwordless):
+On NVIDIA Grace-Blackwell `GB10`, CPU and GPU share the `128 GiB` LPDDR5X pool. Drop clean Linux page cache across all 4 nodes prior to starting `spark-tp4-rank` so full unified RAM remains available for the KV session store (`serve-tp4-ring-cu135.sh` automates this when `sudo` is passwordless):
 
 ```bash
 for h in rank0 rank1 rank2 rank3; do
@@ -76,7 +76,7 @@ for h in rank0 rank1 rank2 rank3; do
 done
 ```
 
-> **L2 cache note**: keep `DSGB10_PF_L2SYNC=1` (the default). Do not set `DSGB10_PF_L2SYNC=3` on `GB10` (`24 MiB` L2), as leaving a large persisting L2 carve-out active starves `attention_p` and `moe_up` (`-25%` cold prefill throughput).
+> **L2 cache note**: keep `SPARK_TP4_PF_L2SYNC=1` (the default). Do not set `SPARK_TP4_PF_L2SYNC=3` on `GB10` (`24 MiB` L2), as leaving a large persisting L2 carve-out active starves `attention_p` and `moe_up` (`-25%` cold prefill throughput).
 
 ---
 
@@ -97,7 +97,7 @@ All protocols are served on **`http://<rank0-ip>:8888`** with `Authorization: Be
 
 ### 3.2 Live P/D scheduling policies
 
-The engine reads its P/D policy from `DSGB10_PD_POLICY_FILE` (default `~/dsgb10/pd-policy.conf`) and applies changes without a restart:
+The engine reads its P/D policy from `SPARK_TP4_PD_POLICY_FILE` (default `~/spark_tp4/pd-policy.conf`) and applies changes without a restart:
 
 | Mode | Recommended use case |
 |---|---|
@@ -106,7 +106,7 @@ The engine reads its P/D policy from `DSGB10_PD_POLICY_FILE` (default `~/dsgb10/
 | `prefill` | Lowest TTFT for incoming prompts. |
 | `custom` | Fine-grained `piggy_max`, `min_steps`, `max_pause_ms`, `burst_steps`. |
 
-Relevant engine environment variables: `DSGB10_PF_YIELD_CHUNK`, `DSGB10_PF_YIELD_STEPS`, `DSGB10_PF_YIELD_ADMIT_MAX_TOK`, `DSGB10_CANCEL_KEEP_MIN_TOK`.
+Relevant engine environment variables: `SPARK_TP4_PF_YIELD_CHUNK`, `SPARK_TP4_PF_YIELD_STEPS`, `SPARK_TP4_PF_YIELD_ADMIT_MAX_TOK`, `SPARK_TP4_CANCEL_KEEP_MIN_TOK`.
 
 ---
 
@@ -116,7 +116,7 @@ Relevant engine environment variables: `DSGB10_PF_YIELD_CHUNK`, `DSGB10_PF_YIELD
 
 ```bash
 export ANTHROPIC_BASE_URL="http://<rank0-ip>:8888"
-export ANTHROPIC_API_KEY="$(cat ~/dsgb10/api-key)"
+export ANTHROPIC_API_KEY="$(cat ~/spark_tp4/api-key)"
 claude --model <model-id>
 ```
 
@@ -130,18 +130,18 @@ model_provider = "dgx-spark"
 [model_providers.dgx-spark]
 name = "dgx-spark"
 base_url = "http://<rank0-ip>:8888/v1"
-env_key = "DSGB10_API_KEY"
+env_key = "SPARK_TP4_API_KEY"
 wire_api = "responses"
 ```
 
 ```bash
-export DSGB10_API_KEY="$(cat ~/dsgb10/api-key)"
+export SPARK_TP4_API_KEY="$(cat ~/spark_tp4/api-key)"
 codex
 ```
 
 ### 4.3 OpenAI SDKs / Cursor
 
-Set the base URL to `http://<rank0-ip>:8888/v1` and the API key to the contents of `~/dsgb10/api-key`. Both `Authorization: Bearer` and `x-api-key` are accepted.
+Set the base URL to `http://<rank0-ip>:8888/v1` and the API key to the contents of `~/spark_tp4/api-key`. Both `Authorization: Bearer` and `x-api-key` are accepted.
 
 ---
 
@@ -161,7 +161,7 @@ Set the base URL to `http://<rank0-ip>:8888/v1` and the API key to the contents 
 (cd frontend && cargo test --release)
 
 # Optional live API smoke test against an isolated test instance
-python3 tools/api_smoke_test.py "http://127.0.0.1:8888" --key-file ~/dsgb10/api-key
+python3 tools/api_smoke_test.py "http://127.0.0.1:8888" --key-file ~/spark_tp4/api-key
 ```
 
 Or run `./scripts/run_tests.sh` (add a URL to include the live smoke test).
@@ -192,7 +192,7 @@ Test 1, 2, 4, 8 and 16 concurrent streams separately after a 32-token warm-up. R
 
 ```bash
 BASE="http://127.0.0.1:8888"
-KEY_FILE="$HOME/dsgb10/api-key"
+KEY_FILE="$HOME/spark_tp4/api-key"
 test -s "$KEY_FILE" || exit 1
 ```
 
@@ -210,9 +210,9 @@ python3 tools/bench_pd_retention.py --url "$BASE" --key-file "$KEY_FILE" --out p
 
 # Distinct 16-concurrency sweep (512 tok cap per request, including TTFT)
 (
-unset DSGB10_KEY
-export DSGB10_KEY_FILE="$KEY_FILE"
-export DSGB10_MODEL="<model-id>"
+unset SPARK_TP4_KEY
+export SPARK_TP4_KEY_FILE="$KEY_FILE"
+export SPARK_TP4_MODEL="<model-id>"
 for run in 1 2 3; do
   python3 tools/bench/bench.py "$BASE/v1/chat/completions" distinct 16
 done

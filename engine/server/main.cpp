@@ -1,8 +1,8 @@
-// dsgb10_rank: the engine process. Every box runs it with the same arguments (engine/server/run4.sh);
+// spark-tp4-rank: the engine process. Every box runs it with the same arguments (engine/server/run4.sh);
 // rank 0 decides and sends commands, ranks 1-3 follow (docs/engine.md). In decode every rank drives
 // itself from the tokens each step's sampling hands to all of them.
 //
-//   dsgb10_rank [--fleet FILE] [--rank R] --mode prefill|tf|generate|bench|decode|batch [options]
+//   spark-tp4-rank [--fleet FILE] [--rank R] --mode prefill|tf|generate|bench|decode|batch [options]
 //     --fleet FILE: the fleet file (fleet/homelab.conf; default: fleet.conf beside this executable, where
 //                run4.sh and service.sh install theirs): the ring's devices and addresses, this box's
 //                rank by its hostname unless --rank, and this rank's files: --weights, --hashmap,
@@ -39,7 +39,7 @@
 //                all); its samples hash is the same whatever the other sessions and G, and tf mode's
 //                over the same positions (--big --prompt C --k G --limit C + G * steps)
 //     serve      rank 0 serves the front-end (docs/protocol.md) on --socket (default
-//                /tmp/dsgb10-engine.sock): sessions with exact prefix reuse (--snap-every positions
+//                /tmp/spark_tp4-engine.sock): sessions with exact prefix reuse (--snap-every positions
 //                between window snapshots, thinned with the distance from a session's end unless
 //                --snap-all; saved state in a pool reserved at startup: the smallest
 //                rank's free memory less --session-margin-gib, at most --session-gib; LRU, the evicted
@@ -83,7 +83,7 @@
 //     collective or the attention leaves DRAM idle, a side stream prefetches the next weights; the same bits)
 //   --setenv NAME=VALUE: set in every rank's environment before anything else (experiments' knobs)
 //   --profile-from-req N (serve): request N's first command opens nsys's capture range on every rank
-//     (--capture-range=cudaProfilerApi) until the server stops; builds with -DDSGB10_NVTX add NVTX ranges
+//     (--capture-range=cudaProfilerApi) until the server stops; builds with -DSPARK_TP4_NVTX add NVTX ranges
 //     per turn, chunk, layer and part (model/nvtx.h)
 //   --wave-probe MASK --wave-probe-at POS (with --big): in the prefill chunk at POS, for each layer L of
 //     bit L, time layer L's FFN beside a second attention side (model/wave_probe.cu); a second ring on
@@ -263,7 +263,7 @@ struct Args {
   std::string fleet;  // the fleet file ("": fleet.conf beside this executable)
   int rank = -1;
   std::string mode = "prefill";
-  std::string golden = "/data/dsgb10/golden/prose";
+  std::string golden = "/data/spark_tp4/golden/prose";
   std::string weights, hashmap, shard[2];
   bool inject = false, inject_sub = false, no_engram = false, quiet = false, graphs = true, per_position = false;
   bool profile = false;  // decode: the decode loop is nsys's capture range (--capture-range=cudaProfilerApi)
@@ -289,7 +289,7 @@ struct Args {
   float temp = 0.f, top_p = 1.f;
   int top_k = 0;
   uint32_t seed = 1;
-  std::string socket = "/tmp/dsgb10-engine.sock";
+  std::string socket = "/tmp/spark_tp4-engine.sock";
   double session_gib = 12, store_ram_gib = 4, session_margin_gib = 6.5, store_min_avail_gib = 6.0;
   size_t store_max_hist_mib = 256;
   bool session_gib_set = false, store_ram_gib_set = false, session_margin_set = false, store_min_avail_set = false;
@@ -310,7 +310,7 @@ struct Args {
   bool spec = false, no_spec = false, draft_fp8 = false, draft_bf16 = false, draft_head4 = false, draft_markov8 = false;
   bool head_raw = false, no_l2pf = false;
   std::string draft_weights;  // --draft-weights FILE: the drafter (mtp.*) from this rank file instead of --weights
-  int spec_drafts = -1;  // blk7: -1: the one-session pass's rows (dspark::draft_rows(), DSGB10_DRAFT_MAX; 5 by default)
+  int spec_drafts = -1;  // blk7: -1: the one-session pass's rows (dspark::draft_rows(), SPARK_TP4_DRAFT_MAX; 5 by default)
   float spec_thresh = -1.f;
   float spec_cost[3] = {19.4f, 3.6f, 3.3f};
   int spec_gate = model::ops::kGateThresh;
@@ -461,15 +461,15 @@ Args parse(int argc, char** argv) {
   if (a.disk_tag.size() > 32 || a.disk_tag.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos)
     die("--disk-tag: at most 32 of a-z, 0-9, _ and -");
   if (!a.store_ram_gib_set)
-    if (const char* e = std::getenv("DSGB10_STORE_RAM_GIB"); e && *e)
+    if (const char* e = std::getenv("SPARK_TP4_STORE_RAM_GIB"); e && *e)
       a.store_ram_gib = std::atof(e), a.store_ram_gib_set = true;
   if (!a.session_margin_set)
-    if (const char* e = std::getenv("DSGB10_SESSION_MARGIN_GIB"); e && *e)
+    if (const char* e = std::getenv("SPARK_TP4_SESSION_MARGIN_GIB"); e && *e)
       a.session_margin_gib = std::atof(e), a.session_margin_set = true;
   if (!a.store_min_avail_set)
-    if (const char* e = std::getenv("DSGB10_STORE_MIN_AVAIL_GIB"); e && *e)
+    if (const char* e = std::getenv("SPARK_TP4_STORE_MIN_AVAIL_GIB"); e && *e)
       a.store_min_avail_gib = std::atof(e), a.store_min_avail_set = true;
-  if (const char* e = std::getenv("DSGB10_STORE_MAX_HIST_MIB"); e && *e)
+  if (const char* e = std::getenv("SPARK_TP4_STORE_MAX_HIST_MIB"); e && *e)
     a.store_max_hist_mib = (size_t)std::strtoull(e, nullptr, 10);
   if (a.keep_gib < 0 || !(a.keep_days > 0)) die("--keep-gib must be >= 0 and --keep-days > 0");
   if (a.mem_floor_mib < 0) die("--mem-floor-mib must be >= 0");
@@ -507,7 +507,7 @@ Args parse(int argc, char** argv) {
     die("--chunk and --k must be 1..%d (one session's rows in a step)", model::kMaxSessRows);
   if (a.small_rows < 0 || a.small_rows > model::kMaxSessRows)
     die("--small-rows must be 0..%d (a small turn runs as one step of one session)", model::kMaxSessRows);
-  if (a.batch_rows < 1 || a.batch_rows > (getenv("DSGB10_TF_SESSROWS") ? model::kMaxRows : model::kMaxSessRows))
+  if (a.batch_rows < 1 || a.batch_rows > (getenv("SPARK_TP4_TF_SESSROWS") ? model::kMaxRows : model::kMaxSessRows))
     die("--batch-rows must be 1..%d (one session's rows in a step)", model::kMaxSessRows);
   if (a.mode == "serve") a.spec = !a.no_spec;  // the drafts change the speed, never the tokens
   if (a.mode == "serve") a.draft_fp8 = !a.draft_bf16;  // nor does the drafter's FP8 head
@@ -546,7 +546,7 @@ Args parse(int argc, char** argv) {
 // binary's bytes, the weights' and the Engram files' paths, sizes and times, and the options that change
 // what a request computes. A start whose id differs from the stop's starts clean (a new build does).
 uint64_t run_id(const Args& a) {
-  uint64_t h = keepfile::fnv("dsgb10 kept sessions", 20);
+  uint64_t h = keepfile::fnv("spark_tp4 kept sessions", 20);
   const int fd = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
   if (fd < 0) die("run id: /proc/self/exe: %s", std::strerror(errno));
   std::vector<uint8_t> buf(1 << 20);
@@ -618,7 +618,7 @@ struct SchedAttrUclamp {
   uint32_t sched_util_min, sched_util_max;
 };
 void apply_uclamp_min() {
-  const char* e = std::getenv("DSGB10_UCLAMP_MIN");
+  const char* e = std::getenv("SPARK_TP4_UCLAMP_MIN");
   uint32_t umin = (e && *e) ? (uint32_t)std::max(0, std::min(1024, std::atoi(e))) : 1024u;
   if (umin == 0) return;
   SchedAttrUclamp sa{};
@@ -725,7 +725,7 @@ int main(int argc, char** argv) {
     sc.cpu = 9;
     sc.cache_bytes = (size_t)a.engram_cache_mib << 20;
     sc.read_batch = a.engram_read_batch;  // the fleet file's, for this rank's SSD
-    if (const char* eqd = std::getenv("DSGB10_ENGRAM_QD"); eqd && *eqd) {
+    if (const char* eqd = std::getenv("SPARK_TP4_ENGRAM_QD"); eqd && *eqd) {
       int v = std::atoi(eqd);
       if (v >= 32 && v <= 1024) sc.queue_depth = v;
     }
@@ -980,9 +980,9 @@ int main(int argc, char** argv) {
       k.rows = std::min(a.prefill_rows, p0 + n - q);
       k.next = std::min(a.prefill_rows, p0 + n - q - k.rows);
       static const int ced_min_len = [] {
-        const char* ep = std::getenv("DSGB10_CED_PYRAMID");
+        const char* ep = std::getenv("SPARK_TP4_CED_PYRAMID");
         const int rep = (ep && std::atoi(ep) != 0) ? 512 : 128;
-        const char* em = std::getenv("DSGB10_CED_MIN_SKIP");
+        const char* em = std::getenv("SPARK_TP4_CED_MIN_SKIP");
         const int ms = (em && em[0]) ? std::max(0, std::atoi(em)) : 0;
         return std::max(rep, ms);
       }();
@@ -1099,7 +1099,7 @@ int main(int argc, char** argv) {
       int32_t first = 0;
       uint64_t hash = 1469598103934665603ull;  // as decode mode's chosen_hash over its decode
       std::vector<int32_t> out;
-      std::vector<uint32_t> bits;  // exact: each sample's logit bits (DSGB10_TF_DUMP)
+      std::vector<uint32_t> bits;  // exact: each sample's logit bits (SPARK_TP4_TF_DUMP)
     };
     std::vector<Sess> ss;
     for (const char* q = a.batch.c_str(); *q;) {
@@ -1160,7 +1160,7 @@ int main(int argc, char** argv) {
         s.hash = (s.hash ^ bits) * 1099511628211ull;
       });
       bcast(ring, Cmd{});  // stop
-      if (const char* dp = getenv("DSGB10_TF_DUMP")) {  // wide64 test: every session's samples, one line each
+      if (const char* dp = getenv("SPARK_TP4_TF_DUMP")) {  // wide64 test: every session's samples, one line each
         FILE* f = std::fopen(dp, "w");
         for (size_t k = 0; f && k < ss.size(); ++k) {
           std::fprintf(f, "%zu %d", k, ss[k].ctx);

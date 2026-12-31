@@ -1663,7 +1663,7 @@ int dense_sms() {  // the SM count; also the kernels' shared memory limit, once 
 
 // ---- Wave 5 Phase G: Bounded per-slot/per-layer prev_topk ring for speculative k+1 KV-page L2 prefetch ----
 // Strictly bounded VRAM: 16 layers x 256 slots x 256 ints = 4.0 MiB (+ 64 KB meta), ~16 KB per active slot.
-int g_w5g_attn_pf_override = -1;  // -1: read DSGB10_KV_L2_PREFETCH (default 1), 0: off, 1: on
+int g_w5g_attn_pf_override = -1;  // -1: read SPARK_TP4_KV_L2_PREFETCH (default 1), 0: off, 1: on
 
 __global__ void __launch_bounds__(w5g::kKvMaxLayers)
     k_w5g_reset_slot(w5g::W5gKvSlotMeta* __restrict__ meta, int slot) {
@@ -1791,7 +1791,7 @@ W5gKvRingMgr& w5g_kv_ring() {
 bool w5g_kv_prefetch_enabled() {
   if (g_w5g_attn_pf_override >= 0) return g_w5g_attn_pf_override != 0;
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_KV_L2_PREFETCH");
+    const char* e = std::getenv("SPARK_TP4_KV_L2_PREFETCH");
     return !e || std::atoi(e) != 0;
   }();
   return on;

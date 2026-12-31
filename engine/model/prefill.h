@@ -21,7 +21,7 @@ inline int effective_idx_topk(int L, int sched_k, int active_seq_len, int min_se
   return sched_k;
 }
 
-// Parse DSGB10_PF_FP8_LAYERS (e.g. "0,1,2,3,38,39" or "0-3,19,38-39") into a 40-bit layer mask.
+// Parse SPARK_TP4_PF_FP8_LAYERS (e.g. "0,1,2,3,38,39" or "0-3,19,38-39") into a 40-bit layer mask.
 inline uint64_t parse_fp8_layers_mask(const char* env) {
   uint64_t mask = 0;
   if (!env || !env[0]) return mask;
@@ -51,7 +51,7 @@ inline uint64_t parse_fp8_layers_mask(const char* env) {
   return mask;
 }
 
-// Parse DSGB10_PF_IDX_TOPK_SCHED (e.g. "0-11:1536,12-27:3072,28-39:1536" or unset -> default kIdxTopk=512).
+// Parse SPARK_TP4_PF_IDX_TOPK_SCHED (e.g. "0-11:1536,12-27:3072,28-39:1536" or unset -> default kIdxTopk=512).
 // Rounds positive K to a multiple of 64 clamped to [kIdxTopkMin, kIdxTopkCap], computes per-indexer-slot max
 // so shared indexer slots never mis-stride, and sets max_k >= kIdxTopk for safe buffer allocation.
 inline void parse_idx_topk_sched(const char* env, int layer_k[kLayers], int slot_k[kIdxSlots], int& max_k) {
@@ -177,7 +177,7 @@ struct PLayer {
   uint8_t *ckv = nullptr, *cgate = nullptr;  // compressor wkv / wgate [512] (kv sources), bf16 tiled (L2)
   uint8_t *ewkv = nullptr, *eskv = nullptr;  // Engram wkv: [rank][6400] (L1), scales [rank][200][192]
   uint8_t *wob = nullptr, *sob = nullptr;    // wo_b: [rank][5120][2048] (L1, each rank's K slice), scales
-  // DP=4 encoder attention (DSGB10_PF_DP=1, layers 0..19): replicated 64-head weights
+  // DP=4 encoder attention (SPARK_TP4_PF_DP=1, layers 0..19): replicated 64-head weights
   uint8_t *wqb = nullptr, *sqb = nullptr;         // wq_b [32768][1280] (L1), scales
   uint8_t *woa = nullptr, *soa = nullptr;         // wo_a [8192][4096] (L1), scales
   uint8_t *wob_all = nullptr, *sob_all = nullptr; // wo_b [5120][8192] (L1, K-interleaved), scales
@@ -185,7 +185,7 @@ struct PLayer {
   uint8_t *woa_4 = nullptr, *soa_4 = nullptr;     // Wave 11D: L3 MXFP4 DP wo_a (PF_DENSE_FP4 bit 2)
   uint8_t *wob_4 = nullptr, *sob_4 = nullptr;
   float* sink = nullptr;                          // [64]
-  // DP=4 encoder shared expert (DSGB10_PF_SH=1, layers 0..19): overlapped with FFN all-gather
+  // DP=4 encoder shared expert (SPARK_TP4_PF_SH=1, layers 0..19): overlapped with FFN all-gather
   uint8_t *sh_w1 = nullptr, *sh_s1 = nullptr, *sh_w3 = nullptr, *sh_s3 = nullptr;
   uint8_t *sh_w2 = nullptr, *sh_s2 = nullptr;     // [5120][2304] (L1, K-interleaved), scales
   // Wave 11D: L3 MXFP4 DP shared expert (PF_DENSE_FP4 bit 8, L=2..19, 488T + saves 0.30 GiB/rank)
@@ -195,31 +195,31 @@ struct PLayer {
 
 struct Prefill {
   int cap = 0, Q = 0;        // Q = q_rows(cap)
-  bool dp_attn = false;      // DSGB10_PF_DP=1: row-sharded 64-head attention on encoder layers 0..19
-  bool dp_attn32 = false;    // DSGB10_PF_ATTN32=1|3: 32-head fused DP sparse attention kernel
-  bool woa_fp8 = false;      // DSGB10_PF_WOA_FP8=1: fused MXFP8 attn out + 244-TFLOPS FP8 wo_a
-  bool dp_sh = false;        // DSGB10_PF_SH=1: replicated shared expert overlapped under FFN all-gather
-  int moe_at = 0;            // DSGB10_PF_MOE_AT=G (4,5,8,10,20,40): L2-resident atomic strip combine + RS
-  bool moe_at_bf16 = false;  // DSGB10_PF_MOE_AT_BF16=1: bf16 L2-resident strip (half L2 footprint!)
-  bool moe_bf16rs = false;   // DSGB10_PF_MOE_BF16RS=1: bf16 wire in moe_strip_rs / moe_combine_rs
-  bool moe_fp4 = false;      // DSGB10_PF_MOE_FP4=1: 488-TFLOPS MXFP4xMXFP4 MoE prefill + half-size MXFP4 agF
-  int dense_fp4 = 0;         // DSGB10_PF_DENSE_FP4: 1=wqb, 4=wob (488T MXFP4 prefill dense, L=2..19)
-  bool moe_det = false;      // DSGB10_PF_MOE_DET=1: deterministic FP32 MoE combine + FP32 RS (no atomic/BF16RS/FP4)
-  uint64_t fp8_layers = 0;   // DSGB10_PF_FP8_LAYERS: per-layer exact FP8 dense/MoE/attn + deterministic FP32 RS mask
-  int idx_topk[kLayers]{};        // DSGB10_PF_IDX_TOPK_SCHED: per-layer sparse KV top-k budget (0 for L<2)
+  bool dp_attn = false;      // SPARK_TP4_PF_DP=1: row-sharded 64-head attention on encoder layers 0..19
+  bool dp_attn32 = false;    // SPARK_TP4_PF_ATTN32=1|3: 32-head fused DP sparse attention kernel
+  bool woa_fp8 = false;      // SPARK_TP4_PF_WOA_FP8=1: fused MXFP8 attn out + 244-TFLOPS FP8 wo_a
+  bool dp_sh = false;        // SPARK_TP4_PF_SH=1: replicated shared expert overlapped under FFN all-gather
+  int moe_at = 0;            // SPARK_TP4_PF_MOE_AT=G (4,5,8,10,20,40): L2-resident atomic strip combine + RS
+  bool moe_at_bf16 = false;  // SPARK_TP4_PF_MOE_AT_BF16=1: bf16 L2-resident strip (half L2 footprint!)
+  bool moe_bf16rs = false;   // SPARK_TP4_PF_MOE_BF16RS=1: bf16 wire in moe_strip_rs / moe_combine_rs
+  bool moe_fp4 = false;      // SPARK_TP4_PF_MOE_FP4=1: 488-TFLOPS MXFP4xMXFP4 MoE prefill + half-size MXFP4 agF
+  int dense_fp4 = 0;         // SPARK_TP4_PF_DENSE_FP4: 1=wqb, 4=wob (488T MXFP4 prefill dense, L=2..19)
+  bool moe_det = false;      // SPARK_TP4_PF_MOE_DET=1: deterministic FP32 MoE combine + FP32 RS (no atomic/BF16RS/FP4)
+  uint64_t fp8_layers = 0;   // SPARK_TP4_PF_FP8_LAYERS: per-layer exact FP8 dense/MoE/attn + deterministic FP32 RS mask
+  int idx_topk[kLayers]{};        // SPARK_TP4_PF_IDX_TOPK_SCHED: per-layer sparse KV top-k budget (0 for L<2)
   int idx_slot_topk[kIdxSlots]{}; // per-indexer-slot top-k budget
   int idx_topk_max = kIdxTopk;    // max top-k budget across all layers/slots (for safe allocation)
-  int idx_topk_min_seq = kIdxTopkDefaultMinSeq;  // DSGB10_PF_IDX_TOPK_MIN_SEQ (default 16384)
-  bool ced_pyramid = false;       // DSGB10_CED_PYRAMID=1 (512->448->384->320->256 taper)
-  int ced_min_skip = 0;           // DSGB10_CED_MIN_SKIP (0 = legacy replay_n)
-  int ced_replay_pad = 0;   // DSGB10_CED_REPLAY_PAD (default 16 -> rep_n=144, multiple of 4)
+  int idx_topk_min_seq = kIdxTopkDefaultMinSeq;  // SPARK_TP4_PF_IDX_TOPK_MIN_SEQ (default 16384)
+  bool ced_pyramid = false;       // SPARK_TP4_CED_PYRAMID=1 (512->448->384->320->256 taper)
+  int ced_min_skip = 0;           // SPARK_TP4_CED_MIN_SKIP (0 = legacy replay_n)
+  int ced_replay_pad = 0;   // SPARK_TP4_CED_REPLAY_PAD (default 16 -> rep_n=144, multiple of 4)
   int ced_replay_n() const { return ced_pyramid ? kMaxReplay : (kReplay + ced_replay_pad); }
   inline bool fp8_layer(int L) const { return L >= 0 && L < kLayers && ((fp8_layers >> L) & 1ull); }
-  bool kv_ag_fp8 = true;     // DSGB10_PF_KV_AG_FP8=1: kv_write before AG (528 B/row vs 1024 B/row; 0-ULP bit-exact)
-  bool idx_prep_ov = true;   // DSGB10_PF_IDX_PREP_OV=1: overlap indexer q_proj/q_prep behind KV AG (0-ULP bit-exact)
-  bool eng_ag_ov = true;     // DSGB10_PF_ENG_AG_OV=1: overlap Engram AG behind prior layer W13 on p.cs (0-ULP)
-  int eng_gemm_ov = 0;       // DSGB10_PF_ENG_GEMM_OV (0=off, 1=L14 4-seg in L9..12 agF, 2=+L1 seg0 in L0 agF; 0-ULP)
-  bool prof = false;         // DSGB10_PF_PROF=1: per-stage ms breakdown on rank 0
+  bool kv_ag_fp8 = true;     // SPARK_TP4_PF_KV_AG_FP8=1: kv_write before AG (528 B/row vs 1024 B/row; 0-ULP bit-exact)
+  bool idx_prep_ov = true;   // SPARK_TP4_PF_IDX_PREP_OV=1: overlap indexer q_proj/q_prep behind KV AG (0-ULP bit-exact)
+  bool eng_ag_ov = true;     // SPARK_TP4_PF_ENG_AG_OV=1: overlap Engram AG behind prior layer W13 on p.cs (0-ULP)
+  int eng_gemm_ov = 0;       // SPARK_TP4_PF_ENG_GEMM_OV (0=off, 1=L14 4-seg in L9..12 agF, 2=+L1 seg0 in L0 agF; 0-ULP)
+  bool prof = false;         // SPARK_TP4_PF_PROF=1: per-stage ms breakdown on rank 0
   enum ProfStage {
     kPrWqa, kPrAgAttn, kPrQproj, kPrKv, kPrIdx, kPrAttn, kPrWoa, kPrWob, kPrAttnBnd,
     kPrRouter, kPrAgFfn, kPrMoeUp, kPrMoeDownRs, kPrFfnBnd, kPrCount

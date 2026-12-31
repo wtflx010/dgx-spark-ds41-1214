@@ -426,7 +426,7 @@ namespace {
 
 // Wave 5B: Convert tiled FP8-L1 [N/8][K/64][8 rows][64 B] + S8 [(N+31)/32][K/32] -> L3 MXFP4 [N/16][K/64][32 lanes][16 B]
 // + S4 [N/16][K/64][8 g][4 B] (exact tile_fp4 layout) with optional H_32 Walsh-Hadamard pre-rotation and
-// 3-candidate {e_max, e_max-1, e_max-2} exact-FP32 MSE-optimal ue8m0 scale selection (DSGB10_FP4_MSE=1, default ON).
+// 3-candidate {e_max, e_max-1, e_max-2} exact-FP32 MSE-optimal ue8m0 scale selection (SPARK_TP4_FP4_MSE=1, default ON).
 template <int MSE_MODE, bool HAD>
 __global__ void __launch_bounds__(256) k_quant_fp8_to_mxf4_l3(const uint8_t* __restrict__ W8,
                                                               const uint8_t* __restrict__ S8,
@@ -909,7 +909,7 @@ __global__ void __launch_bounds__(512) k_gemv_mxf4(const uint8_t* __restrict__ x
 
 int fp4_mse_mode() {
   static const int m = [] {
-    const char* e = std::getenv("DSGB10_FP4_MSE");
+    const char* e = std::getenv("SPARK_TP4_FP4_MSE");
     if (!e || !e[0]) return 1;  // default 1: outlier-safe 2-cand {e0, e0-1}
     const int v = std::atoi(e);
     return v <= 0 ? 0 : (v >= 2 ? 2 : 1);
@@ -2666,7 +2666,7 @@ void gemm_mxf4_k128_p(const uint8_t* xq4, const uint8_t* xs4, int M, const uint8
                       __nv_bfloat16* y, cudaStream_t st, int tma_mode) {
   if (M < 1 || N % 128 || K % 128 || K < 256) die("gemm_mxf4_k128_p: M=%d N=%d K=%d", M, N, K);
   const int mode = (tma_mode >= 0) ? tma_mode : pf_tma_mode();
-  // Wave 4P empirical default: N-D TMA (A2D + W4D + S3D) ON for M >= 128 when DSGB10_PF_TMA is unset.
+  // Wave 4P empirical default: N-D TMA (A2D + W4D + S3D) ON for M >= 128 when SPARK_TP4_PF_TMA is unset.
   const bool use_tma = (mode == 1) || (mode < 0 && M >= 128);
   if (use_tma) {
     const bool aligned = ((reinterpret_cast<uintptr_t>(xq4) & 15u) == 0) &&
@@ -3477,7 +3477,7 @@ __global__ void __launch_bounds__(WK * 32, (WK <= 4) ? (HI ? 5 : 6) : (HI ? 2 : 
 
 bool fp8x_fast_wk_enabled() {
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_FP8X_FAST_WK");
+    const char* e = std::getenv("SPARK_TP4_FP8X_FAST_WK");
     return !(e && e[0] == '0' && !e[1]);
   }();
   return on;

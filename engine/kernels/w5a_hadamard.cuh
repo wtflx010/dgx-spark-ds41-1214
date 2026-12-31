@@ -1,5 +1,5 @@
 // Wave 5A: Parameter-free, exact in-register radix-2 Walsh-Hadamard transform (FWHT-16 / FWHT-32)
-// helpers for NVFP4 sparse attention QK rotation (DSGB10_PF_ATTN32=3 + DSGB10_PF_ATTN_HAD=1|2).
+// helpers for NVFP4 sparse attention QK rotation (SPARK_TP4_PF_ATTN32=3 + SPARK_TP4_PF_ATTN_HAD=1|2).
 //
 // Because H is symmetric and orthogonal (H^T H = I), (Q H)(K H)^T = Q K^T is mathematically exact
 // in FP32 while spreading outlier channels across the 16-elem NVFP4 scale block prior to e2m1 quant.

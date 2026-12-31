@@ -1647,8 +1647,8 @@ static void test_bug10_sublinear_indexer_equal_superblock_ties() {
   attn::IndexQ q{d_q, d_qsc, d_qw};
   attn::IndexKeys ik{d_k, reinterpret_cast<uint8_t*>(d_ksc)};
 
-  // Linear reference (DSGB10_PF_IDX_PRUNE=0)
-  setenv("DSGB10_PF_IDX_PRUNE", "0", 1);
+  // Linear reference (SPARK_TP4_PF_IDX_PRUNE=0)
+  setenv("SPARK_TP4_PF_IDX_PRUNE", "0", 1);
   CUDA_CHECK(cudaMemset(d_gh, 0, (size_t)kRows * 2048 * 4));
   dsk::index_topk_p(q, d_pos, kRows, kRatio, ik, kN, kRows, d_keys, kN, kKmax, d_ref_pos, d_ref_key, nullptr, 0,
                     nullptr, nullptr, nullptr, d_gh, d_bkeys);
@@ -1663,7 +1663,7 @@ static void test_bug10_sublinear_indexer_equal_superblock_ties() {
   for (int mode : {1, 2}) {
     char buf[8];
     std::snprintf(buf, sizeof(buf), "%d", mode);
-    setenv("DSGB10_PF_IDX_PRUNE", buf, 1);
+    setenv("SPARK_TP4_PF_IDX_PRUNE", buf, 1);
     CUDA_CHECK(cudaMemset(d_out_pos, 0xFF, (size_t)kRows * kKmax * 4));
     CUDA_CHECK(cudaMemset(d_out_key, 0, (size_t)kRows * kKmax * 2));
     dsk::index_topk_p(q, d_pos, kRows, kRatio, ik, kN, kRows, d_keys, kN, kKmax, d_out_pos, d_out_key, nullptr, 0,

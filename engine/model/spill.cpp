@@ -83,7 +83,7 @@ SpillFile::SpillFile(const std::string& base, size_t bytes, size_t staging, bool
   if (stat(dir.c_str(), &ds) == 0 && ds.st_uid == getuid() && (ds.st_mode & 077)) chmod(dir.c_str(), 0700);
   path_ = base + ".spill";
   size_ = bytes / kPoolGrain * kPoolGrain;
-  const char* buf_env = std::getenv("DSGB10_SPILL_BUFFERED");
+  const char* buf_env = std::getenv("SPARK_TP4_SPILL_BUFFERED");
   const bool force_buffered = buf_env && std::atoi(buf_env) != 0;
   if (reuse) {  // the sessions a planned stop kept: the file as it is (kept_check looked at it just now)
     if (!force_buffered) {
@@ -131,9 +131,9 @@ SpillFile::SpillFile(const std::string& base, size_t bytes, size_t staging, bool
   CUDA_CHECK(cudaHostAlloc(&sums_, 2 * slots_ * sizeof(uint64_t), cudaHostAllocDefault));
 
   // Wave 5 Track C: opt-in Peer-RAM Ring KV Tier before NVMe spill.
-  if (const char* pe = std::getenv("DSGB10_SPILL_PEER_RAM"); pe && std::atoi(pe) != 0) {
+  if (const char* pe = std::getenv("SPARK_TP4_SPILL_PEER_RAM"); pe && std::atoi(pe) != 0) {
     size_t req_mib = 512;
-    if (const char* me = std::getenv("DSGB10_SPILL_PEER_MIB"); me && *me) {
+    if (const char* me = std::getenv("SPARK_TP4_SPILL_PEER_MIB"); me && *me) {
       const long v = std::atol(me);
       req_mib = v > 0 ? (size_t)v : 0;
     }
@@ -141,14 +141,14 @@ SpillFile::SpillFile(const std::string& base, size_t bytes, size_t staging, bool
     const size_t avail = read_host_avail_bytes();
     if (avail > 0 && pbytes > 0) {
       size_t keep = 0;
-      if (const char* ke = std::getenv("DSGB10_KEEP_GIB"); ke && *ke) {
+      if (const char* ke = std::getenv("SPARK_TP4_KEEP_GIB"); ke && *ke) {
         const double gib = std::atof(ke);
         if (gib > 0.0) keep = (size_t)(gib * 1073741824.0);
       }
       const size_t reserve = keep + (size_t(512) << 20);
       pbytes = (avail > reserve) ? std::min(pbytes, avail - reserve) : 0;
     }
-    const char* wte = std::getenv("DSGB10_SPILL_PEER_WT");
+    const char* wte = std::getenv("SPARK_TP4_SPILL_PEER_WT");
     const bool wt = wte && std::atoi(wte) != 0;
     if (pbytes >= kPoolGrain) configure_peer_ram(pbytes, wt, nullptr);
   }

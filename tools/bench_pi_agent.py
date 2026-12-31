@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Authentic Multi-Turn Pi-Agent Interleaved Prefill/Decode (P/D) Benchmark for sparking.
+Authentic Multi-Turn Pi-Agent Interleaved Prefill/Decode (P/D) Benchmark for spark-tp4.
 
 Simulates N concurrent coding agents (e.g. --concurrency 1,8,16) running realistic
 4-turn tool-use loops against a live non-PD-disaggregated OpenAI (/v1/chat/completions)
@@ -32,7 +32,7 @@ Reports JSON + Markdown summary tables covering:
 
 Usage:
   python3 tools/bench_pi_agent.py \\
-      --url http://127.0.0.1:8888 --key-file ~/dsgb10/api-key \\
+      --url http://127.0.0.1:8888 --key-file ~/spark_tp4/api-key \\
       --concurrency 1,8,16 --turns 4 --out-json pi_agent_pd.json --out-md pi_agent_pd.md
 """
 from __future__ import annotations
@@ -244,7 +244,7 @@ def synth_systems_module(agent_idx: int, sc: Dict[str, Any], target_chars: int) 
     blocks: List[str] = [
         f"// Module: {sc['subdir']}/{sc['file']} (agent-{agent_idx:02d} workspace)\n"
         "#pragma once\n#include <atomic>\n#include <cstdint>\n#include <cstring>\n#include <mutex>\n#include <vector>\n\n"
-        f"namespace sparking::agent_{agent_idx:02d} {{\n\n"
+        f"namespace spark-tp4::agent_{agent_idx:02d} {{\n\n"
         "constexpr uint32_t kRingSlices = 16;\n"
         "constexpr uint32_t kPageBytes = 65536;\n"
         "constexpr uint32_t kMaxInflight = 64;\n\n"
@@ -285,7 +285,7 @@ def synth_systems_module(agent_idx: int, sc: Dict[str, Any], target_chars: int) 
             f"}}\n"
         )
         fn_idx += 1
-    blocks.append(f"\n}}  // namespace sparking::agent_{agent_idx:02d}\n")
+    blocks.append(f"\n}}  // namespace spark-tp4::agent_{agent_idx:02d}\n")
     body = "".join(blocks)
     return body[:target_chars]
 
@@ -298,7 +298,7 @@ def build_turn1_messages(
     snippets: List[Tuple[str, str]],
 ) -> Tuple[str, List[Dict[str, str]]]:
     sc = AGENT_SCENARIOS[agent_idx % len(AGENT_SCENARIOS)]
-    cwd = "/src/dsgb10/dgx-spark-ds41-1214"
+    cwd = "/src/spark_tp4/dgx-spark-ds41-1214"
     ws_tag = "shared-pi-harness" if shared_system else f"pi-agent-{agent_idx:02d}-rep{rep_idx}"
     system_text = PI_SYSTEM_TEMPLATE.format(cwd=cwd, workspace_tag=ws_tag)
 
@@ -974,7 +974,7 @@ def analyze_suite_run(
 
 def render_markdown_report(runs: List[Dict[str, Any]], meta: Dict[str, Any]) -> str:
     lines = [
-        f"# sparking Pi-Agent Multi-Turn Interleaved P/D Benchmark ({meta['model']})",
+        f"# spark-tp4 Pi-Agent Multi-Turn Interleaved P/D Benchmark ({meta['model']})",
         "",
         f"- **Endpoint**: `{meta['url']}` (`{meta['protocol']}`) | **Turns/Agent**: `{meta['turns']}` | "
         f"**Initial Repo Context**: `~{meta['ctx_tokens']} tok` | **Thinking**: `{meta['thinking']}`",
@@ -1046,11 +1046,11 @@ def discover_api_key(args: argparse.Namespace) -> str:
         p = os.path.expanduser(args.key_file)
         if os.path.isfile(p):
             return open(p, encoding="utf-8").read().strip()
-    for env_name in ("SPARKING_API_KEY", "DSGB10_DEV_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+    for env_name in ("SPARKING_API_KEY", "SPARK_TP4_DEV_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
         val = os.environ.get(env_name, "").strip()
         if val:
             return val
-    default_kf = os.path.expanduser("~/dsgb10/api-key")
+    default_kf = os.path.expanduser("~/spark_tp4/api-key")
     if os.path.isfile(default_kf):
         return open(default_kf, encoding="utf-8").read().strip()
     return ""
@@ -1198,13 +1198,13 @@ def run_self_test() -> int:
 
 def build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="sparking Pi-Agent Multi-Turn Interleaved P/D Benchmark (x1 / x8 / x16)",
+        description="spark-tp4 Pi-Agent Multi-Turn Interleaved P/D Benchmark (x1 / x8 / x16)",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     ap.add_argument("--url", default="http://127.0.0.1:8888", help="Base server URL")
     ap.add_argument("--protocol", choices=["openai", "anthropic"], default="openai", help="Wire API protocol")
     ap.add_argument("--api-key", default="", help="Bearer / x-api-key token")
-    ap.add_argument("--key-file", default="", help="Path to API key file (auto-checks ~/dsgb10/api-key)")
+    ap.add_argument("--key-file", default="", help="Path to API key file (auto-checks ~/spark_tp4/api-key)")
     ap.add_argument("--model", default="", help="Model ID (auto-discovered from /v1/models when empty)")
     ap.add_argument("--concurrency", default="1,8,16", help="Comma-separated concurrent Pi-Agent counts")
     ap.add_argument("--turns", type=int, default=4, help="Multi-turn coding loop depth per agent")

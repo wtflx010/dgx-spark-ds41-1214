@@ -11,7 +11,7 @@ noise tokens). Greedy: temperature 0 (model.py samples the drafts at the model's
 The blocks run one at a time over every step: a block's state (its window KV) depends only on main_x, so
 only one block's weights are resident. Every step's intermediates are saved (fp32 copies of bf16 values).
 
-  OUT=/data/dsgb10 golden/run_ref.sh py /work/engine/dspark/ref/dspark_ref.py \
+  OUT=/data/spark_tp4 golden/run_ref.sh py /work/engine/dspark/ref/dspark_ref.py \
       --golden /out/golden/prose --out-dir /out/dspark/prose
 """
 import argparse

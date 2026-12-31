@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The front-end's smoke test (frontend/tools/smoke_test.py) checks the mock engine's replies; these are
-its model-dependent checks restated for the real engine behind dsfront: a non-streamed answer, streamed
+its model-dependent checks restated for the real engine behind spark-tp4-front: a non-streamed answer, streamed
 reasoning and content with reasoning-token usage, a tool call and the answer after its result (reusing
 the previous turn), a stop string, an answer right after a client disconnects, concurrent streams.
 
-  python3 engine/server/tests/frontend_e2e.py http://127.0.0.1:18893 ~/dsgb10-data/dev-api-key
+  python3 engine/server/tests/frontend_e2e.py http://127.0.0.1:18893 ~/spark_tp4-data/dev-api-key
 """
 import http.client, json, sys, threading, time, urllib.parse
 

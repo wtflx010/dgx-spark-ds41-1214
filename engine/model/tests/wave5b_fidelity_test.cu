@@ -2,18 +2,18 @@
 // Compile directly with nvcc against the built engine libraries (do NOT edit shared CMakeLists.txt).
 //
 // Proves all 6 deliverables on real GB10 hardware (sm_121a):
-//   1. Boot-Time MSE-Optimal ue8m0 scale search {e_max, e_max-1, e_max-2} (DSGB10_FP4_MSE=1):
+//   1. Boot-Time MSE-Optimal ue8m0 scale search {e_max, e_max-1, e_max-2} (SPARK_TP4_FP4_MSE=1):
 //      - Never worse than naive on ANY block; drops total MSE 25-55% on outlier-tailed FP8 weights.
 //      - Verifies e_max - 2 is selected on extreme-outlier blocks.
-//   2. Parameter-Free Block-32 Walsh-Hadamard (H_32) Rotation (DSGB10_DEC_HADAMARD):
+//   2. Parameter-Free Block-32 Walsh-Hadamard (H_32) Rotation (SPARK_TP4_DEC_HADAMARD):
 //      - Exact orthogonality H_32(H_32(x)) == x and dot-product preservation (x H_32).(w H_32) == x.w in FP32.
 //      - Bit-for-bit parity across fwht32_warp, fwht32_quad8, fwht32_pair16, and host fwht32_inplace.
 //      - 2-4x lower MXFP4 GEMV error vs raw MXFP4 across gemv_mxf4_had, gemv_mxf4_norm_had (M=1,8),
 //        gemv_mxf4_had (M=12), gemv_mxf4_woa_had (M=1,8,12), gemv_fp4w_f32_had (M=1,8,12), and
 //        rmsnorm_1280_mxf4_had + gemm_mxf4_k64_p (M=32), with 0-bit diff on unrotated indexer outputs.
-//   3. Surgical Per-Layer Exact-FP8 Override Mask (DSGB10_DEC_FP8_LAYERS):
+//   3. Surgical Per-Layer Exact-FP8 Override Mask (SPARK_TP4_DEC_FP8_LAYERS):
 //      - Exact parsing of lists, ranges, per-matrix specs ("2:all,5:wob,7:woa+wqb,10-12:sh|gate"), edge cases.
-//   4. MTP-Confidence & Structured-Boundary Exact MoE Routing (DSGB10_OEA_CONF_EXACT / DSGB10_STRUCT_EXACT):
+//   4. MTP-Confidence & Structured-Boundary Exact MoE Routing (SPARK_TP4_OEA_CONF_EXACT / SPARK_TP4_STRUCT_EXACT):
 //      - Real-GPU router_topk_oea_w5b across R=16, 64, 160, 320: low-confidence decision forks (<0.75),
 //        code fences (```), nested JSON ({, [), and LaTeX \boxed{...} preserve 6/6 routing BIT-FOR-BIT
 //        while high-confidence prose continuations still benefit from OEA.
@@ -22,7 +22,7 @@
 //      - Real-GPU sample_w5b via kLoopProxy: default-OFF BIT-IDENTICAL to Wave 4 ops::sample, EDT temperature
 //        sharpening on low-entropy vs preserved T on high-entropy, min_p zero-leak filtering, contrastive
 //        plausibility-masked winner selection, and W5bOeaUnit GPU state tracking.
-//   6. L2 Cache Persistence Pinning (DSGB10_L2_PIN=1, cudaAccessPolicyWindow):
+//   6. L2 Cache Persistence Pinning (SPARK_TP4_L2_PIN=1, cudaAccessPolicyWindow):
 //      - Device attribute query, safe cap clamping, stream attribute readback (Persisting, hitRatio=1.0),
 //        CUDA Graph capture+launch compatibility, and clean reset.
 
@@ -307,11 +307,11 @@ __global__ void k_dummy_l2_read(const float* p, float* out, int n) {
 }
 
 // ============================================================================
-// Suite 1: Boot-Time MSE-Optimal ue8m0 Scale Selection (DSGB10_FP4_MSE=1)
+// Suite 1: Boot-Time MSE-Optimal ue8m0 Scale Selection (SPARK_TP4_FP4_MSE=1)
 // ============================================================================
 void test_suite1_mse_optimal_mxf4(cudaStream_t st) {
   std::printf("\n[1/6] Boot-Time MSE-Optimal {e_max, e_max-1, e_max-2} ue8m0 MXFP4 Quantization...\n");
-  expect(dsk::fp4_mse_enabled(), "DSGB10_FP4_MSE defaults to ON (true)");
+  expect(dsk::fp4_mse_enabled(), "SPARK_TP4_FP4_MSE defaults to ON (true)");
 
   constexpr int N = 128, K = 1024, KB = K / 32;
   uint32_t rng = 0x51A7F00Du;
@@ -849,10 +849,10 @@ void test_suite2_walsh_hadamard(cudaStream_t st) {
 }
 
 // ============================================================================
-// Suite 3: Surgical Per-Layer Exact-FP8 Override Mask (DSGB10_DEC_FP8_LAYERS)
+// Suite 3: Surgical Per-Layer Exact-FP8 Override Mask (SPARK_TP4_DEC_FP8_LAYERS)
 // ============================================================================
 void test_suite3_fp8_layer_override() {
-  std::printf("\n[3/6] Surgical Per-Layer Exact-FP8 Override Mask (DSGB10_DEC_FP8_LAYERS)...\n");
+  std::printf("\n[3/6] Surgical Per-Layer Exact-FP8 Override Mask (SPARK_TP4_DEC_FP8_LAYERS)...\n");
   uint8_t m1[40], m2[40], m3[40], m4[40];
 
   const int c1 = dsk::parse_dec_fp8_layers("0,1,2,3,18,19,38,39", m1, 40);
@@ -1325,7 +1325,7 @@ void test_suite5_sampling_upgrades(cudaStream_t st) {
 // Suite 6: L2 Cache Persistence Pinning (cudaAccessPolicyWindow on GB10)
 // ============================================================================
 void test_suite6_l2_pinning(cudaStream_t st) {
-  std::printf("\n[6/6] L2 Cache Persistence Pinning (DSGB10_L2_PIN=1, cudaAccessPolicyWindow on GB10)...\n");
+  std::printf("\n[6/6] L2 Cache Persistence Pinning (SPARK_TP4_L2_PIN=1, cudaAccessPolicyWindow on GB10)...\n");
   const dsk::L2PinCaps caps = dsk::l2_pin_query();
   char msg[256];
   std::snprintf(msg, sizeof(msg),
@@ -1333,7 +1333,7 @@ void test_suite6_l2_pinning(cudaStream_t st) {
                 (int)caps.supported, caps.l2_bytes / 1048576.0, caps.persist_max / 1048576.0,
                 caps.max_win / 1048576.0);
   expect(caps.supported && caps.l2_bytes >= (16u << 20) && caps.persist_max > 0 && caps.max_win > 0, msg);
-  expect(dsk::l2_pin_enabled(), "DSGB10_L2_PIN defaults to ON (true)");
+  expect(dsk::l2_pin_enabled(), "SPARK_TP4_L2_PIN defaults to ON (true)");
 
   // Safe cap clamping when over-requesting
   const size_t got_over = dsk::l2_pin_reserve(caps.persist_max * 4);

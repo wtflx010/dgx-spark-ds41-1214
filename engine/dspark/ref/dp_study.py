@@ -23,7 +23,7 @@ import pld_study as P  # noqa: E402
 import vocab_study as VS  # noqa: E402
 
 V = VS.V
-GATE, PLD = "/data/dsgb10/bench/gate", "/data/dsgb10/kernels/pld"
+GATE, PLD = "/data/spark_tp4/bench/gate", "/data/spark_tp4/kernels/pld"
 SIMS = [("none", "today's drafter"), ("fp4blocks", "the blocks' FP8 matrices and main_proj as MXFP4"),
         ("fp4head", "the FP8 head copy as MXFP4"), ("fp8markov", "the Markov head as FP8"),
         ("all", "all three")]

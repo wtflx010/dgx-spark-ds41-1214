@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_art.py: render full-width 1:1 GitHub-column Retina English and Chinese charts for sparking README.
+"""make_art.py: render full-width 1:1 GitHub-column Retina English and Chinese charts for spark-tp4 README.
 
 Designed at 920px logical width (S=2 -> 1840px Retina, SS=4 -> 3680px supersampled) so every chart
 fits GitHub's README column at full width. Requires Python 3.10+ and macOS Menlo and Heiti fonts.
@@ -100,7 +100,7 @@ def render_banner(nums, out):
     im = Image.new("RGB", (bw, bh), (0, 0, 0))
     d = ImageDraw.Draw(im)
     m = 18 * S
-    brand = "sparking"
+    brand = "spark-tp4"
     face = fm(66, True)
     left = (bw - d.textlength(brand, font=face) - 60 * S) / 2
     draw_bolt(d, left + 20 * S, 70 * S, 61 * S)
@@ -207,7 +207,7 @@ def render_decode_scaling(cfg, out):
                             radius=2*k, fill=color)
         label(left+30, mid-9, tr(row["name"], row["name_zh"]), 17, WHITE, True)
         label(left+30, mid+12, tr(row["task"], row["task_zh"]), 12, GRAY)
-        for j, (_, rate) in enumerate(zip(levels, row["vals"], strict=True)):
+        for j, (_, rate) in enumerate(zip(levels, row["vals"])):
             last = j == len(levels)-1
             label(first+(j+1)*col-20, mid, f"{rate:,.1f}", 20,
                   (255, 189, 83) if last else WHITE, last, "right")
@@ -246,7 +246,7 @@ def render_prefill_1m(cfg, out):
 
     spacing = (px1 - px0) / (len(labels) - 1)
     pts = []
-    for i, (lb, ts, rate) in enumerate(zip(labels, ttft, e2e, strict=True)):
+    for i, (lb, ts, rate) in enumerate(zip(labels, ttft, e2e)):
         x = px0 + spacing * i
         pts.append((x, y_of(rate)))
         d.line([x, py0, x, py1], fill=GRID, width=k)
@@ -299,7 +299,7 @@ def render_claude_pd(cfg, out):
     latency = grid(left, cold + warm, tr("Median TTFT (ms)  ·  Lower is better", "首字延迟中位数（ms）  ·  越低越好"), GOLD)
     rate = grid(right, gen, tr("Generated tokens/s  ·  Higher is better", "生成吞吐量（tok/s）  ·  越高越好"), EMERALD)
     group = 360 * k / len(levels)
-    for i, (label, v0, v1, speed) in enumerate(zip(levels, cold, warm, gen, strict=True)):
+    for i, (label, v0, v1, speed) in enumerate(zip(levels, cold, warm, gen)):
         mid = group * (i + 0.5)
         for off, val, color, text_color in ((-0.21, v0, baseline, LIGHT), (0.21, v1, GOLD, GOLD)):
             x = left + mid + off * group
@@ -330,7 +330,7 @@ def render_claude_pd(cfg, out):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Render sparking README charts")
+    parser = argparse.ArgumentParser(description="Render spark-tp4 README charts")
     parser.add_argument("numbers", type=argparse.FileType("r", encoding="utf-8"))
     parser.add_argument("output")
     parser.add_argument("--zh", action="store_true", help="Use Simplified Chinese labels")
@@ -352,4 +352,4 @@ if __name__ == "__main__":
     render_decode_scaling(nums["decode_scaling"], os.path.join(od, "chart-decode-scaling.png"))
     render_prefill_1m(nums["prefill_1m"], os.path.join(od, "chart-prefill-1m.png"))
     render_claude_pd(nums["claude_pd"], os.path.join(od, "chart-claude-pd.png"))
-    print("ok: generated all 5 sparking charts in", od)
+    print("ok: generated all 5 spark-tp4 charts in", od)

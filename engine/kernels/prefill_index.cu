@@ -16,7 +16,7 @@
 //      score_p_kernel + attn::index_topk across all distributions including adversarial/all-tie/overflow cases,
 //      reusing existing `keys` scratch with zero additional VRAM allocation.
 //
-// Env: DSGB10_PF_IDX_PRUNE=0 (off), 1 (SB256 L2-4), 2 (SB256 ReLU-Chord, default).
+// Env: SPARK_TP4_PF_IDX_PRUNE=0 (off), 1 (SB256 L2-4), 2 (SB256 ReLU-Chord, default).
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -2484,18 +2484,18 @@ bool try_index_topk_sublinear(const attn::IndexQ& q, const int* pos, int rows, i
                               int max_n, int batch, uint16_t* keys, int keys_stride, int kmax, int* out_pos,
                               uint16_t* out_key, cudaStream_t s, int prune_mode,
                               uint32_t* gh, uint16_t* bmax_scratch) {
-  const char* ne = std::getenv("DSGB10_PF_IDX_NTHRESH");
+  const char* ne = std::getenv("SPARK_TP4_PF_IDX_NTHRESH");
   const int n_thresh = ne && std::atoi(ne) > 0 ? std::atoi(ne) : 32768;
   if (prune_mode <= 0 || rows < 32 || max_n < n_thresh || max_n > 4194304 || kmax <= 0 || kmax > 4096 || ik.slot)
     return false;
   const bool use_chord = (prune_mode >= 2);
   const int n_sb = (max_n + kSb - 1) / kSb;
 
-  const char* ce = std::getenv("DSGB10_PF_IDX_CAND_CAP");
+  const char* ce = std::getenv("SPARK_TP4_PF_IDX_CAND_CAP");
   const int def_cap = std::max((max_n <= 65536) ? 4096 : (max_n <= 131072) ? 5120 : 9216, kmax * 3);
   const int cand_cap = std::max(
       kmax, ce && std::atoi(ce) > 0 ? std::atoi(ce) : std::min(def_cap, std::max({kSeedSbs * kSb, kmax, max_n})));
-  const char* me = std::getenv("DSGB10_PF_IDX_MODE");
+  const char* me = std::getenv("SPARK_TP4_PF_IDX_MODE");
   const int force_mode = me ? std::atoi(me) : 0;  // 0=auto, 1=force pruned, 2=force direct
 
   const size_t avail = (size_t)batch * keys_stride * sizeof(uint16_t);
@@ -2511,7 +2511,7 @@ bool try_index_topk_sublinear(const attn::IndexQ& q, const int* pos, int rows, i
                              (size_t)wave_max_sb * 2 + 64;
   // Allocate enough TileDesc slots for ALL n_sb SBs x max chunks/SB so single-wave mode can NEVER overflow tiles[]!
   static const int rsub_cap = [] {
-    const char* e = std::getenv("DSGB10_PF_IDX_RSUB");
+    const char* e = std::getenv("SPARK_TP4_PF_IDX_RSUB");
     const int v = (e && *e) ? std::atoi(e) : 2048;
     return v >= 64 ? v : 2048;
   }();
@@ -2787,7 +2787,7 @@ void index_topk_p(const attn::IndexQ& q, const int* pos, int rows, int ratio, at
                   uint16_t* keys, int keys_stride, int kmax, int* out_pos, uint16_t* out_key, uint16_t* bkeys,
                   int pool_k, int* pool_pos, uint16_t* pool_key, cudaStream_t s, uint32_t* gh,
                   uint16_t* bmax_scratch) {
-  const char* pe = std::getenv("DSGB10_PF_IDX_PRUNE");
+  const char* pe = std::getenv("SPARK_TP4_PF_IDX_PRUNE");
   const int prune_mode = pe ? std::atoi(pe) : 1;
   if (!bkeys && prune_mode > 0 &&
       try_index_topk_sublinear(q, pos, rows, ratio, ik, max_n, batch, keys, keys_stride, kmax, out_pos, out_key, s,

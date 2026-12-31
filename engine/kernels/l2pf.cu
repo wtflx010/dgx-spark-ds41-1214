@@ -102,7 +102,7 @@ __global__ void __launch_bounds__(32) k_l2pf(const __grid_constant__ Queue q, in
   if (lane == 0) state->layer = layer, state->chunk = done;
 }
 
-// ---- DSGB10_L2PF, the plan and budgets from device memory -------------------------------
+// ---- SPARK_TP4_L2PF, the plan and budgets from device memory -------------------------------
 constexpr int kClasses = 4;  // 1 row, 2..8, 9..16, 17+
 struct Tune {                // device memory, rewritten by l2pf_tune_poll()
   uint32_t custom[kClasses]; // 0: the stock plan and budgets for this class
@@ -298,7 +298,7 @@ __global__ void __launch_bounds__(32) k_l2pf_d(const __grid_constant__ Queue q, 
   }
 }
 
-Tune* g_tune_d = nullptr;  // device copy (null: DSGB10_L2PF unset)
+Tune* g_tune_d = nullptr;  // device copy (null: SPARK_TP4_L2PF unset)
 Tune g_tune_h{};           // the host's copy (which classes the spec names)
 std::string g_tune_file;
 long g_tune_stamp = -1;
@@ -341,13 +341,13 @@ Tune parse_tune(const std::string& text) {
         int f = -1;
         for (int q = 0; q < kL2pfDraftSites; ++q)
           if (eq != std::string::npos && kv.substr(0, eq) == kSites[q]) f = q;
-        if (f < 0) die("DSGB10_L2PF: '%s' in '%s' (d0, da, db, dh = us)", kv.c_str(), item.c_str());
+        if (f < 0) die("SPARK_TP4_L2PF: '%s' in '%s' (d0, da, db, dh = us)", kv.c_str(), item.c_str());
         t.dpf[f] = (float)atof(kv.c_str() + eq + 1);
       }
       continue;
     }
     if (item.size() < 3 || item[0] != 'c' || item[1] < '0' || item[1] >= '0' + kClasses || item[2] != ':')
-      die("DSGB10_L2PF: item '%s' (off, pace=GBPS, cN:key=value,... with N 0..%d)", item.c_str(), kClasses - 1);
+      die("SPARK_TP4_L2PF: item '%s' (off, pace=GBPS, cN:key=value,... with N 0..%d)", item.c_str(), kClasses - 1);
     const int c = item[1] - '0';
     t.custom[c] = 1;
     size_t a = 3;
@@ -357,7 +357,7 @@ Tune parse_tune(const std::string& text) {
       const std::string kv = item.substr(a, b - a);
       a = b + 1;
       const size_t eq = kv.find('=');
-      if (eq == std::string::npos) die("DSGB10_L2PF: '%s' in '%s'", kv.c_str(), item.c_str());
+      if (eq == std::string::npos) die("SPARK_TP4_L2PF: '%s' in '%s'", kv.c_str(), item.c_str());
       const std::string k = kv.substr(0, eq), v = kv.substr(eq + 1);
       if (k == "plan") {
         t.plan[c] = 0;
@@ -371,7 +371,7 @@ Tune parse_tune(const std::string& text) {
           int f = -1;
           for (int q = 0; q < kL2pfTargets; ++q)
             if (nm == kNames[q]) f = q;
-          if (f < 0) die("DSGB10_L2PF: target '%s' (wqa, wqb, woa, wob, gate, sh13, sh2, none)", nm.c_str());
+          if (f < 0) die("SPARK_TP4_L2PF: target '%s' (wqa, wqb, woa, wob, gate, sh13, sh2, none)", nm.c_str());
           t.plan[c] |= 1u << f;
         }
       } else if (k.size() == 2 && k[0] == 'w' && k[1] >= '1' && k[1] <= '4') {
@@ -384,7 +384,7 @@ Tune parse_tune(const std::string& text) {
         int f = -1;
         for (int q = 0; q < kL2pfTargets; ++q)
           if (v == kNames[q]) f = q;
-        if (f < 0) die("DSGB10_L2PF: %s=%s (a target name)", k.c_str(), v.c_str());
+        if (f < 0) die("SPARK_TP4_L2PF: %s=%s (a target name)", k.c_str(), v.c_str());
         t.upto[c][k[1] - '1'] = (uint32_t)f;
       } else if (k.size() == 2 && k[0] == 'p' && k[1] >= '1' && k[1] <= '4') {  // us after the arrival
         t.post[c][k[1] - '1'] = (float)atof(v.c_str());
@@ -392,7 +392,7 @@ Tune parse_tune(const std::string& text) {
         int f = -1;
         for (int q = 0; q < kL2pfTargets; ++q)
           if (v == kNames[q]) f = q;
-        if (f < 0) die("DSGB10_L2PF: %s=%s (a target name)", k.c_str(), v.c_str());
+        if (f < 0) die("SPARK_TP4_L2PF: %s=%s (a target name)", k.c_str(), v.c_str());
         t.pfrom[c][k[1] - '1'] = (uint32_t)f;
       } else if (k == "pr") {  // the post phases only in steps of at most this many rows
         t.prow[c] = (uint32_t)std::max(1, atoi(v.c_str()));
@@ -401,7 +401,7 @@ Tune parse_tune(const std::string& text) {
       } else if (k == "rcap") {
         t.rcap[c] = (uint32_t)std::max(1, atoi(v.c_str()));
       } else {
-        die("DSGB10_L2PF: key '%s' (plan, w1..w4, u1..u4, p1..p4, q1..q4, pr, w3i, rcap)", k.c_str());
+        die("SPARK_TP4_L2PF: key '%s' (plan, w1..w4, u1..u4, p1..p4, q1..q4, pr, w3i, rcap)", k.c_str());
       }
     }
   }
@@ -417,7 +417,7 @@ void push_tune(const std::string& text) {
     std::string one = text;
     for (char& ch : one)
       if (ch == '\n') ch = ' ';
-    std::printf("l2pf: DSGB10_L2PF plan %u: %s\n", t.epoch, one.empty() ? "off (stock)" : one.c_str());
+    std::printf("l2pf: SPARK_TP4_L2PF plan %u: %s\n", t.epoch, one.empty() ? "off (stock)" : one.c_str());
     std::fflush(stdout);
   }
 }
@@ -443,7 +443,7 @@ bool read_tune_file(std::string& text, long& stamp) {
 bool l2pf_tuned() { return g_tune_d != nullptr; }
 
 void l2pf_tune_env(int rank) {
-  const char* e = std::getenv("DSGB10_L2PF");
+  const char* e = std::getenv("SPARK_TP4_L2PF");
   if (!e || !*e || g_tune_d) return;
   g_tune_rank = rank;
   CUDA_CHECK(cudaMalloc(&g_tune_d, sizeof(Tune)));
@@ -471,7 +471,7 @@ void l2pf_tune_tick() {
   if (g_tune_d && (n++ & 7) == 0) l2pf_tune_poll();
 }
 
-// a draft-pass site's prefetch. Nothing is launched (false) unless DSGB10_L2PF is a file or names a
+// a draft-pass site's prefetch. Nothing is launched (false) unless SPARK_TP4_L2PF is a file or names a
 // budget for a draft site, so the default graph is today's.
 bool l2pf_draft_on() {
   if (!g_tune_d) return false;
@@ -507,7 +507,7 @@ void l2pf_window(const L2pfTarget (&t)[kL2pfTargets], int layer, int window, int
                  const unsigned long long* finished, L2pfState* state, cudaStream_t s) {
   if (!arrived != !finished) die("l2pf_window: arrived and finished go together");
   if (window < 1 || window > 4) die("l2pf_window: window %d", window);
-  // DSGB10_L2PF: every target's ranges; the plan and budgets come from device memory. A fixed spec
+  // SPARK_TP4_L2PF: every target's ranges; the plan and budgets come from device memory. A fixed spec
   // (not @FILE) keeps today's kernel for the row classes it does not name.
   if (g_tune_d && (!g_tune_file.empty() || g_tune_h.custom[R == 1 ? 0 : R <= 8 ? 1 : R <= 16 ? 2 : 3])) {
     Queue2 q2{};
@@ -558,7 +558,7 @@ void l2pf_window(const L2pfTarget (&t)[kL2pfTargets], int layer, int window, int
   CUDA_CHECK(cudaGetLastError());
 }
 
-// ---- Wave 5B: L2 Cache Persistence Pinning (DSGB10_L2_PIN=1, default ON) ----
+// ---- Wave 5B: L2 Cache Persistence Pinning (SPARK_TP4_L2_PIN=1, default ON) ----
 
 L2PinCaps l2_pin_query() {
   L2PinCaps caps{};
@@ -577,7 +577,7 @@ L2PinCaps l2_pin_query() {
 
 bool l2_pin_enabled() {
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_L2_PIN");
+    const char* e = std::getenv("SPARK_TP4_L2_PIN");
     return !e || std::atoi(e) != 0;
   }();
   return on && l2_pin_query().supported;
@@ -628,10 +628,10 @@ void l2_pin_reset(cudaStream_t st) {
   if (err != cudaSuccess) cudaGetLastError();
 }
 
-// ---- Wave 5 Phase G: Speculative k+1 Sparse KV-Page L2 Prefetch (DSGB10_KV_L2_PREFETCH=1) ----
+// ---- Wave 5 Phase G: Speculative k+1 Sparse KV-Page L2 Prefetch (SPARK_TP4_KV_L2_PREFETCH=1) ----
 namespace {
 
-int g_w5g_kv_pf_override = -1;  // -1: read DSGB10_KV_L2_PREFETCH (default 1), 0: off, 1: on
+int g_w5g_kv_pf_override = -1;  // -1: read SPARK_TP4_KV_L2_PREFETCH (default 1), 0: off, 1: on
 
 // Non-blocking PTX prefetch.global.L2 kernel for speculative k+1 sparse KV-page L2 warmup.
 // Pure L2 cache hint: never modifies any model/attention buffer (100% lossless, 0-bit diff).
@@ -771,7 +771,7 @@ __global__ void __launch_bounds__(w5g::kKvPrevTopK)
 bool kv_l2_prefetch_enabled() {
   if (g_w5g_kv_pf_override >= 0) return g_w5g_kv_pf_override != 0;
   static const bool on = [] {
-    const char* e = std::getenv("DSGB10_KV_L2_PREFETCH");
+    const char* e = std::getenv("SPARK_TP4_KV_L2_PREFETCH");
     return !e || std::atoi(e) != 0;
   }();
   return on;

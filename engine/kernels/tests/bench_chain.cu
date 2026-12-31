@@ -19,7 +19,7 @@
 // Variant parts raw and hraw read the raw scales and the raw head instead. Without the options: random
 // scales and a random head, raw (the chain before the bundle).
 // --routes FILE: the rows pick the experts that R consecutive positions of a target's output picked, from a
-// --route-file (main.cpp; the edit bench's are in rank 0's /data/dsgb10/bench/gate/rt_*.bin): N windows (64)
+// --route-file (main.cpp; the edit bench's are in rank 0's /data/spark_tp4/bench/gate/rt_*.bin): N windows (64)
 // spread evenly over the file's, one per round in turn (every variant of a round the same), each layer's
 // distinct experts on pool slots of their own, as --experts places its U.
 //
@@ -407,7 +407,7 @@ void run(const Opts& o) {
     base.s1 = dev_fill(kPool * s13, 2, 120, 8), base.s3 = dev_fill(kPool * s13, 4, 120, 8);
     base.s2 = dev_fill(kPool * s2, 6, 120, 8);
   } else {
-    const char* file = std::getenv("MS_FILE") ? std::getenv("MS_FILE") : "/data/dsgb10/weights/rank0.dsw";
+    const char* file = std::getenv("MS_FILE") ? std::getenv("MS_FILE") : "/data/spark_tp4/weights/rank0.dsw";
     std::vector<uint8_t> h[3];
     read_expert_scales(file, o.scales, kPool, h[0], h[1], h[2]);
     uint8_t* d[3];

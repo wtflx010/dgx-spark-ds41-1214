@@ -1,6 +1,6 @@
 # Front-end ↔ rank-0 protocol
 
-The Rust front-end (`frontend/`, binary `dsfront`) owns HTTP, chat encoding, tokenisation, stop
+The Rust front-end (`frontend/`, binary `spark-tp4-front`) owns HTTP, chat encoding, tokenisation, stop
 strings, output parsing and session matching. Rank 0 of the engine owns everything that touches the
 model: scheduling, prefill, decode, sampling and the per-session KV state. They talk over one Unix
 stream socket that rank 0 listens on. The message layouts are in
@@ -9,7 +9,7 @@ stream socket that rank 0 listens on. The message layouts are in
 
 ## Transport
 
-- `AF_UNIX`, `SOCK_STREAM`. Rank 0 creates the socket (default `/tmp/dsgb10-engine.sock`, mode
+- `AF_UNIX`, `SOCK_STREAM`. Rank 0 creates the socket (default `/tmp/spark_tp4-engine.sock`, mode
   0600) and accepts one front-end at a time; a new connection replaces the old one, whose requests
   are cancelled.
 - Every frame is an 8-byte header followed by `size` bytes of payload:
@@ -149,7 +149,7 @@ reasoning, so a turn reuses the prefix up to the previous assistant message.
 
 ## Testing without the engine
 
-`dsfront mock-engine --socket PATH` is a rank 0 stand-in: it speaks this protocol, keeps sessions
+`spark-tp4-front mock-engine --socket PATH` is a rank 0 stand-in: it speaks this protocol, keeps sessions
 (and reports `cached_tokens` from the LCP), and streams scripted text built from the prompt:
 reasoning when the prompt ends in `<think>`, a short answer that quotes the last user message or
 tool result, and a DSML tool call when the last user message contains `MOCK_TOOL <name> <json

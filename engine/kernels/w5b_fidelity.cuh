@@ -1,11 +1,11 @@
 // Wave 5 Track B (Decode Fidelity): shared helpers and extended entry points for:
-//   1. Boot-time MSE-optimal {e_max, e_max-1, e_max-2} ue8m0 scale search (DSGB10_FP4_MSE=1)
-//   2. Parameter-free block-32 Walsh-Hadamard (H_32) decode MXFP4 rotation (DSGB10_DEC_HADAMARD)
-//   3. Surgical per-layer exact-FP8 override mask parser (DSGB10_DEC_FP8_LAYERS)
+//   1. Boot-time MSE-optimal {e_max, e_max-1, e_max-2} ue8m0 scale search (SPARK_TP4_FP4_MSE=1)
+//   2. Parameter-free block-32 Walsh-Hadamard (H_32) decode MXFP4 rotation (SPARK_TP4_DEC_HADAMARD)
+//   3. Surgical per-layer exact-FP8 override mask parser (SPARK_TP4_DEC_FP8_LAYERS)
 //   4. MTP-confidence / high-entropy & structured-boundary exact MoE routing
-//      (DSGB10_OEA_CONF_EXACT=1, DSGB10_OEA_CONF_THRESH=0.75, DSGB10_STRUCT_EXACT=1)
+//      (SPARK_TP4_OEA_CONF_EXACT=1, SPARK_TP4_OEA_CONF_THRESH=0.75, SPARK_TP4_STRUCT_EXACT=1)
 //   5. Opt-in zero-latency sampling upgrades: EDT, min_p, Target-vs-DSpark Contrastive Guidance
-//   6. L2 cache persistence pinning via cudaAccessPolicyWindow (DSGB10_L2_PIN=1)
+//   6. L2 cache persistence pinning via cudaAccessPolicyWindow (SPARK_TP4_L2_PIN=1)
 #pragma once
 
 #include <cmath>
@@ -139,7 +139,7 @@ __device__ __forceinline__ void fwht32_pair16(float (&f)[16]) {
 int fp4_mse_mode();
 bool fp4_mse_enabled();
 void quant_fp8_to_mxf4_l3_mode(const uint8_t* W8, const uint8_t* S8, uint8_t* W4, uint8_t* S4, int N, int K,
-                               int mse_mode, bool hadamard, cudaStream_t st);  // DSGB10_FP4_MSE (default 1)
+                               int mse_mode, bool hadamard, cudaStream_t st);  // SPARK_TP4_FP4_MSE (default 1)
 void quant_fp8_to_mxf4_l3_ex(const uint8_t* W8, const uint8_t* S8, uint8_t* W4, uint8_t* S4, int N, int K,
                              bool mse_opt, bool hadamard, cudaStream_t st);
 void gemv_mxf4_had(const uint8_t* xq, const uint8_t* xs, int M, const uint8_t* W4, const uint8_t* S4, int N, int K,
@@ -155,7 +155,7 @@ void gemv_fp4w_f32_had(const __nv_bfloat16* x, int M, const uint8_t* W, const ui
 void rmsnorm_1280_mxf4_had(const __nv_bfloat16* x, const __nv_bfloat16* w, int M, float eps, uint8_t* q4, uint8_t* s4,
                            uint8_t* q8, uint8_t* s8, cudaStream_t st);
 
-// Parse DSGB10_DEC_HADAMARD: 0/unset=off, 1=all (1|2|4|8=15: sh|wob|woa|wqb), >1=bitmask (1=sh, 2=wob, 4=woa, 8=wqb).
+// Parse SPARK_TP4_DEC_HADAMARD: 0/unset=off, 1=all (1|2|4|8=15: sh|wob|woa|wqb), >1=bitmask (1=sh, 2=wob, 4=woa, 8=wqb).
 // Value 14 preserves legacy wob|woa|wqb-only mode for A/B comparison.
 enum DecHadBit : uint8_t {
   kDecHadSh = 1u << 0,
@@ -173,7 +173,7 @@ inline int parse_dec_hadamard(const char* env) {
   return 0;
 }
 
-// ---- 3. Surgical Per-Layer Exact-FP8 Override Mask (DSGB10_DEC_FP8_LAYERS) ----
+// ---- 3. Surgical Per-Layer Exact-FP8 Override Mask (SPARK_TP4_DEC_FP8_LAYERS) ----
 
 enum DecFp8Bit : uint8_t {
   kFp8Sh = 1u << 0,    // shared expert
@@ -184,7 +184,7 @@ enum DecFp8Bit : uint8_t {
   kFp8All = kFp8Sh | kFp8Wob | kFp8Woa | kFp8Wqb | kFp8Gate,
 };
 
-// Parse DSGB10_DEC_FP8_LAYERS, e.g. "0,1,2,3,18,19,38,39", "0-3,38-39", "2:all,5:wob,10-12:woa+wqb".
+// Parse SPARK_TP4_DEC_FP8_LAYERS, e.g. "0,1,2,3,18,19,38,39", "0-3,38-39", "2:all,5:wob,10-12:woa+wqb".
 // Sets mask[L] |= bits for each specified layer L in [0, n_layers). Returns count of layers with mask[L] != 0.
 inline int parse_dec_fp8_layers(const char* spec, uint8_t* mask, int n_layers) {
   if (!mask || n_layers <= 0) return 0;
@@ -346,9 +346,9 @@ __host__ __device__ __forceinline__ bool w5b_step_struct_flags(int32_t& flags, i
 }
 
 // Implemented in kernels/norm_router.cu:
-bool oea_conf_exact_enabled();    // DSGB10_OEA_CONF_EXACT (default 1)
-float oea_conf_thresh();          // DSGB10_OEA_CONF_THRESH (default 0.75)
-bool oea_struct_exact_enabled();  // DSGB10_STRUCT_EXACT (default 1)
+bool oea_conf_exact_enabled();    // SPARK_TP4_OEA_CONF_EXACT (default 1)
+float oea_conf_thresh();          // SPARK_TP4_OEA_CONF_THRESH (default 0.75)
+bool oea_struct_exact_enabled();  // SPARK_TP4_STRUCT_EXACT (default 1)
 void set_w5b_oea_state(W5bOeaUnit* state, int max_units);
 void router_topk_oea_w5b(const float* logits, const float* bias, int M, int E, int* idx, float* wts, float route_scale,
                          int k0, int kp, cudaStream_t st, const int* sess, const int* rows, const int32_t* tok,
@@ -446,7 +446,7 @@ __host__ __device__ __forceinline__ int w5b_contrastive_filter_sort(float* uv, i
   return kept;
 }
 
-// ---- 6. L2 Cache Persistence Pinning (DSGB10_L2_PIN=1, implemented in kernels/l2pf.cu) ----
+// ---- 6. L2 Cache Persistence Pinning (SPARK_TP4_L2_PIN=1, implemented in kernels/l2pf.cu) ----
 
 struct L2PinCaps {
   size_t l2_bytes = 0;
@@ -456,7 +456,7 @@ struct L2PinCaps {
 };
 
 L2PinCaps l2_pin_query();
-bool l2_pin_enabled();  // DSGB10_L2_PIN (default 1)
+bool l2_pin_enabled();  // SPARK_TP4_L2_PIN (default 1)
 size_t l2_pin_reserve(size_t requested_bytes);
 bool l2_pin_window(cudaStream_t st, const void* base_ptr, size_t num_bytes, float hit_ratio = 1.0f,
                    cudaAccessProperty miss_prop = cudaAccessPropertyNormal);
