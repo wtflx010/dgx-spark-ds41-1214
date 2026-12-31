@@ -115,6 +115,27 @@ Measured on the reference 4-node cluster: head `MemAvailable` went from **~1.9 G
 - Bounded bodies (64 MiB for chunked/length-less bodies), bounded thread-pool queues.
 - Vision fetcher DNS pinning and private-range blocking.
 
+### 3.9 Web UI & monitoring dashboard
+
+A pure C++20 real-time dashboard (`spark-tp4-webui`) is built from `engine/webui/` with all browser assets embedded into the binary — no Node.js, no external web server. It reads live data from the engine (`/health`, `/v1/chat/completions`, `/metrics`) and ships with:
+
+- **Overview**: total tokens, prefix-cache hit rate, generation / prefill throughput, running and queued requests, per-slot state.
+- **Hardware**: GPU unified-memory usage, load and temperature history, slot / precision / ring / CUDA information.
+- **Logs & request capture**: live engine/front log tail and request tracing for debugging.
+- **Bench**: built-in decode / prefill benchmark runner with concurrency and prompt-type selection.
+- **API & keys**: API key display/rotation, admin controls, P/D scheduling mode.
+
+![spark-tp4 webui overview](assets/webui/dashboard.png)
+
+| Hardware tab | Request capture tab |
+|---|---|
+| ![hardware](assets/webui/hardware.png) | ![capture](assets/webui/capture.png) |
+
+```bash
+# standalone preview against a running engine (default port 8000)
+spark-tp4-webui --port 8000 --upstream http://127.0.0.1:8888 --scrape-metrics
+```
+
 ---
 
 ## 4. Benchmarks (reference cluster)

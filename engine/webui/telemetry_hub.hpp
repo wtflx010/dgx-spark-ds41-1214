@@ -37,7 +37,7 @@ inline constexpr size_t kMaxMonitorToolCalls = 32;
 struct ClusterInfo {
     std::string engine_name = "spark-tp4";
     std::string model_name = "deepseek-v4.1-flash";
-    std::string version = "v0.4.0";
+    std::string version = "v1.0.0";
     std::string commit;
     std::string gpu_name = "4× NVIDIA GB10 (SM121)";
     std::string cuda_version = "13.5";

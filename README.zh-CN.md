@@ -115,6 +115,27 @@ clients / agents
 - 有界请求体（分块/无长度请求体 64 MiB 上限）、有界线程池队列。
 - 视觉抓取器 DNS 固定并屏蔽内网地址段。
 
+### 3.9 Web UI 与监控看板
+
+仓库自带纯 C++20 实时看板（`spark-tp4-webui`），由 `engine/webui/` 构建，浏览器资源全部内嵌进二进制，不需要 Node.js 或额外 Web 服务器。它直接从引擎读取实时数据（`/health`、`/v1/chat/completions`、`/metrics`），包含：
+
+- **总览**：总处理 token、前缀缓存命中率、生成/预填充速率、运行与排队请求、槽位状态。
+- **硬件**：GPU 统一内存占用、负载与温度曲线，以及槽位 / 精度 / 环网 / CUDA 信息。
+- **日志与请求抓包**：实时引擎/前端日志跟踪与请求抓包，便于排查问题。
+- **测速**：内置 decode / prefill 基准，可选择并发与提示词类型。
+- **API 与密钥**：API key 查看/轮换、管理操作、P/D 调度模式。
+
+![spark-tp4 webui 总览](assets/webui/dashboard.png)
+
+| 硬件页 | 请求抓包页 |
+|---|---|
+| ![硬件](assets/webui/hardware.png) | ![请求抓包](assets/webui/capture.png) |
+
+```bash
+# 对接已运行引擎的独立预览（默认端口 8000）
+spark-tp4-webui --port 8000 --upstream http://127.0.0.1:8888 --scrape-metrics
+```
+
 ---
 
 ## 4. 基准数据（参考集群）
