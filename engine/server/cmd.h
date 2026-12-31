@@ -8,6 +8,7 @@
 #include <functional>
 #include <thread>
 #include <vector>
+#include <string>
 
 #include "comm/ring.h"
 #include "model/model.h"
@@ -35,6 +36,9 @@ struct Watchdog {
   Watchdog(int timeout_s, comm::Ring& ring, int rank, uint64_t mem_floor);
   ~Watchdog();
 };
+
+// Sets the file the memory watchdog writes its state to (appended to the engine's socket path).
+void memwatch_set_file(const std::string& path);
 
 // A session's state operation (model.h state_*), applied by every rank in order.
 enum : int32_t {

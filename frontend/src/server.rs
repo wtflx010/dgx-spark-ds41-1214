@@ -107,6 +107,13 @@ static RATE_SAMPLE_G: AtomicU64 = AtomicU64::new(0);
 static PREFILL_RATE_BITS: AtomicU64 = AtomicU64::new(0);
 static PREFILL_RATE_T_BITS: AtomicU64 = AtomicU64::new(0);
 
+/// The engine rank 0's memory-watchdog state file (`<engine socket>.memwatch`), set at startup.
+static MEMWATCH_FILE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub fn set_memwatch_file(path: std::path::PathBuf) {
+    let _ = MEMWATCH_FILE.set(path);
+}
+
 pub struct App {
     pub cfg: ServerConfig,
     pub tok: Arc<Tokenizer>,
@@ -633,6 +640,29 @@ fn metrics_body(running: u32, waiting: u32) -> String {
     push_histogram(&mut body, "spark_tp4:request_prefill_seconds", "Engine prefill time of a completed request.", &SHORT_BOUNDS, &PREFILL_BUCKETS, count, PREFILL_US_SUM.load(Ordering::Relaxed) as f64 / 1e6);
     let count = REQ_COUNT.load(Ordering::Relaxed);
     push_histogram(&mut body, "spark_tp4:request_latency_seconds", "End-to-end latency of a completed request.", &LATENCY_BOUNDS, &LATENCY_BUCKETS, count, f64::from_bits(REQ_SUM_BITS.load(Ordering::Relaxed)));
+    // Memory watchdog state written by engine rank 0 (`<engine socket>.memwatch`).
+    if let Some(p) = MEMWATCH_FILE.get() {
+        if let Ok(raw) = std::fs::read_to_string(p) {
+            let mut kv: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+            for line in raw.lines() {
+                let mut it = line.split_whitespace();
+                if let (Some(k), Some(v)) = (it.next(), it.next()) { kv.insert(k, v); }
+            }
+            let g = |k: &str| kv.get(k).copied().unwrap_or("0");
+            body.push_str("# TYPE spark_tp4:memwatch_available_bytes gauge\n");
+            body.push_str(&format!("spark_tp4:memwatch_available_bytes {}\n", g("available_bytes")));
+            body.push_str("# TYPE spark_tp4:memwatch_least_bytes gauge\n");
+            body.push_str(&format!("spark_tp4:memwatch_least_bytes {}\n", g("least_bytes")));
+            body.push_str("# TYPE spark_tp4:memwatch_floor_bytes gauge\n");
+            body.push_str(&format!("spark_tp4:memwatch_floor_bytes {}\n", g("floor_bytes")));
+            body.push_str("# TYPE spark_tp4:memwatch_low gauge\n");
+            body.push_str(&format!("spark_tp4:memwatch_low {}\n", g("low")));
+            body.push_str("# TYPE spark_tp4:memwatch_low_events_total counter\n");
+            body.push_str(&format!("spark_tp4:memwatch_low_events_total {}\n", g("low_events")));
+            body.push_str("# TYPE spark_tp4:memwatch_clear_events_total counter\n");
+            body.push_str(&format!("spark_tp4:memwatch_clear_events_total {}\n", g("clear_events")));
+        }
+    }
     body
 }
 

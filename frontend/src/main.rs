@@ -153,6 +153,7 @@ fn serve(args: &[String]) {
     let table_age_s = (parse_opt(args, "--table-days", 7f64) * 86400.0) as u64;
     let tok = std::sync::Arc::new(load_tokenizer(args));
     let socket = opt(args, "--engine-socket").unwrap_or_else(|| spark_tp4_front::protocol::DEFAULT_SOCKET.into());
+    spark_tp4_front::server::set_memwatch_file(std::path::PathBuf::from(format!("{socket}.memwatch")));
     runtime().block_on(async move {
         let engine = spark_tp4_front::engine::EngineClient::start(socket.into());
         let app = App::new(cfg, tok, engine);

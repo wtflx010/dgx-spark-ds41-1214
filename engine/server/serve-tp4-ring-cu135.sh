@@ -201,7 +201,7 @@ L2PF_ARGS=""
 export SPARK_TP4_ENGINE_ARGS="--max-ctx 1048576 --slots ${SPARK_TP4_SLOTS:-16} --big-slots ${SPARK_TP4_BIG_SLOTS:-16} --disk-gib ${DISK_GIB} --keep-days 14 --step-timeout 45 \
   --prefill-rows ${SPARK_TP4_PREFILL_ROWS:-32768} --snap-every 1024 --ring-cap ${SPARK_TP4_RING_CAP:-33554432} ${PREFAULT_ARGS} ${MEM_ARGS} \
   ${CUDA_LIB_ARGS} ${TOPO_ARGS} ${L2PF_ARGS} \
-  --setenv SPARK_TP4_UCLAMP_MIN=1024 --setenv SPARK_TP4_HANG_TAG=1 \
+  --setenv SPARK_TP4_UCLAMP_MIN=1024 \
   --setenv SPARK_TP4_BUDGET=1 --setenv SPARK_TP4_END_EARLY=1 ${OEA_ARGS} \
   --setenv SPARK_TP4_MOE_W73=1 --setenv SPARK_TP4_W73_W2_TMP_BF16=0 --setenv SPARK_TP4_W73_W2_COLD_W=1 --setenv SPARK_TP4_W73_FUSE_HC_POST=0 \
   --setenv SPARK_TP4_PF_FP8_WS128=1 --setenv SPARK_TP4_PF_FP8_AG_OVERLAP=2 \

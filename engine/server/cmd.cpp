@@ -94,10 +94,15 @@ void pin_self(int cpu) {
   pthread_setaffinity_np(pthread_self(), sizeof set, &set);
 }
 
+// The memory watchdog's state as a small text file (read by the front-end's /metrics).
+static std::string g_memwatch_file;
+void memwatch_set_file(const std::string& path) { g_memwatch_file = path; }
+
 Watchdog::Watchdog(int timeout_s, comm::Ring& ring, int rank, uint64_t mem_floor) {
   th = std::thread([this, timeout_s, &ring, rank, mem_floor] {
     constexpr double gib = 1073741824.0;
     memwatch::State mem{mem_floor};
+    uint64_t mw_low_events = 0, mw_clear_events = 0;
     for (unsigned tick = 0; !stop; ++tick) {
       std::this_thread::sleep_for(std::chrono::milliseconds(500));
       const double t = started;
@@ -116,17 +121,29 @@ Watchdog::Watchdog(int timeout_s, comm::Ring& ring, int rank, uint64_t mem_floor
         case memwatch::Say::kLow:
           std::fprintf(stderr, "WARN: rank %d: this box is low on memory: %.2f GiB available\n", rank, avail / gib);
           std::fflush(stderr);
+          ++mw_low_events;
           break;
         case memwatch::Say::kClear:
           std::fprintf(stderr, "rank %d: %.2f GiB available again (the least was %.2f)\n", rank, avail / gib,
                        mem.least / gib);
           std::fflush(stderr);
+          ++mw_clear_events;
           break;
         case memwatch::Say::kLeave:  // status 3 and no core: the ring goes down and the service starts it again
           std::fprintf(stderr, "rank %d: %.2f GiB available, under the floor of %.2f (--mem-floor-mib): leaving the ring\n",
                        rank, avail / gib, mem_floor / gib);
           std::fflush(stderr);
           _exit(3);
+      }
+      if (!g_memwatch_file.empty()) {
+        const std::string tmp = g_memwatch_file + ".tmp";
+        if (std::FILE* f = std::fopen(tmp.c_str(), "w")) {
+          std::fprintf(f, "available_bytes %llu\nleast_bytes %llu\nfloor_bytes %llu\nlow %d\nlow_events %llu\nclear_events %llu\n",
+                       (unsigned long long)avail, (unsigned long long)mem.least, (unsigned long long)mem_floor,
+                       mem.low ? 1 : 0, (unsigned long long)mw_low_events, (unsigned long long)mw_clear_events);
+          std::fclose(f);
+          std::rename(tmp.c_str(), g_memwatch_file.c_str());
+        }
       }
     }
   });

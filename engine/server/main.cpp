@@ -827,6 +827,7 @@ int main(int argc, char** argv) {
   pin_self(15);
   mem_report(a.rank, ("ready after " + std::to_string((int)(now_s() - t0)) + " s").c_str());
 
+  memwatch_set_file(a.socket + ".memwatch");
   Watchdog wd(a.step_timeout_s, ring, a.rank, (uint64_t)std::max(0, a.mem_floor_mib) << 20);
   if (a.rank != 0) {  // follow rank 0
     follow(m, ring, wd, a.rank);
