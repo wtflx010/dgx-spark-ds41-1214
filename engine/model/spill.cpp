@@ -60,18 +60,31 @@ void io_all(bool wr, int fd, uint8_t* buf, size_t n, size_t off, const std::stri
 }  // namespace
 
 uint32_t spill_crc32(const void* data, size_t len) {
-  static const std::array<uint32_t, 256> tbl = [] {
-    std::array<uint32_t, 256> t{};
+  // Slicing-by-8 CRC32 (IEEE 802.3, bit-identical to the byte-wise table): the peer-RAM store runs
+  // this on every spilled block, and the byte loop capped the writer thread at ~0.28 GB/s.
+  static const std::array<std::array<uint32_t, 256>, 8> tbl = [] {
+    std::array<std::array<uint32_t, 256>, 8> t{};
     for (uint32_t i = 0; i < 256; ++i) {
       uint32_t c = i;
       for (int k = 0; k < 8; ++k) c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-      t[i] = c;
+      t[0][i] = c;
     }
+    for (int s = 1; s < 8; ++s)
+      for (uint32_t i = 0; i < 256; ++i) t[s][i] = (t[s - 1][i] >> 8) ^ t[0][t[s - 1][i] & 0xFFu];
     return t;
   }();
   const uint8_t* p = static_cast<const uint8_t*>(data);
   uint32_t crc = 0xFFFFFFFFu;
-  for (size_t i = 0; i < len; ++i) crc = tbl[(crc ^ p[i]) & 0xFFu] ^ (crc >> 8);
+  while (len >= 8) {
+    const uint32_t lo = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    const uint32_t hi = (uint32_t)p[4] | ((uint32_t)p[5] << 8) | ((uint32_t)p[6] << 16) | ((uint32_t)p[7] << 24);
+    const uint32_t x = lo ^ crc;
+    crc = tbl[7][x & 0xFFu] ^ tbl[6][(x >> 8) & 0xFFu] ^ tbl[5][(x >> 16) & 0xFFu] ^ tbl[4][(x >> 24) & 0xFFu] ^
+          tbl[3][hi & 0xFFu] ^ tbl[2][(hi >> 8) & 0xFFu] ^ tbl[1][(hi >> 16) & 0xFFu] ^ tbl[0][(hi >> 24) & 0xFFu];
+    p += 8;
+    len -= 8;
+  }
+  while (len--) crc = tbl[0][(crc ^ *p++) & 0xFFu] ^ (crc >> 8);
   return crc ^ 0xFFFFFFFFu;
 }
 
