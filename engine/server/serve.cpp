@@ -2427,7 +2427,7 @@ class Server {
         break;
       }
       read_live_pd_yield(pf_yield_chunk, pf_yield_steps, pf_admit_max_tok);
-      const bool want_yield = !resume && !clear_imgs && !want_plp && (pf_yield_chunk > 0 && !rot_.empty());
+      const bool want_yield = !resume && !want_plp && (pf_yield_chunk > 0 && !rot_.empty());
       const bool want_admit_cfg = !resume && !clear_imgs && !want_plp && pf_admit_max_tok > 0;
       const int eff_chunk = (want_yield || want_admit_cfg) && pf_yield_chunk > 0 ? pf_yield_chunk : o_.prefill_rows;
       const int chunk_cap = std::min(o_.prefill_rows, std::max(std::max(256, o_.small_rows + 1), eff_chunk));
@@ -2503,13 +2503,13 @@ class Server {
         pf_sample_start = end_s;
         pf_sample_open = true;
       }
-      if (!last && !resume && !want_plp && !clear_imgs && !cancelled) {
+      if (!last && !resume && !want_plp && !cancelled) {
         if (Io::cancelled(f.rq)) {
           cancelled = true;
           break;
         }
         // Tier 2B: admit newly arrived short requests (CED requires next chunk >= ced_min_len so prefill_batch resetting ced_end=-1 is safe)
-        if (pf_yield_chunk > 0 && pf_admit_max_tok > 0 && (!ced || n - pos >= ced_min_len())) {
+        if (!clear_imgs && pf_yield_chunk > 0 && pf_admit_max_tok > 0 && (!ced || n - pos >= ced_min_len())) {
           drain_io();
           sweep();
           if (Io::cancelled(f.rq)) {

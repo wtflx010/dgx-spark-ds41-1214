@@ -545,16 +545,44 @@ impl SessionTable {
             None => (Plan::new(self.new_id()), 0),
             Some((sid, _)) => {
                 let s = &self.sessions[&sid];
-                let (shared, cut_bytes, cut_ids) = s.shared_cut(text, tok);
+                let (shared, cut_bytes0, cut_ids0) = s.shared_cut(text, tok);
+                // Images: never reuse past the last common token id, nor past an image span that
+                // differs (its content changed). The state before that point is still the same
+                // tokens and the same images, so a fork reuses it instead of starting cold.
+                let (mut cut_ids, mut cut_bytes) = (cut_ids0, cut_bytes0);
+                if let Some((spans, ids)) = images {
+                    if cut_ids > ids.len() {
+                        cut_ids = ids.len();
+                        cut_bytes = if cut_ids > 0 { s.ends[cut_ids - 1] } else { 0 };
+                    }
+                    let common = ids[..cut_ids].iter().zip(&s.ids).take_while(|(a, b)| a == b).count();
+                    if common < cut_ids {
+                        cut_ids = common;
+                        cut_bytes = if cut_ids > 0 { s.ends[cut_ids - 1] } else { 0 };
+                    }
+                    if cut_ids > 0 && !spans_agree(&s.spans, spans, cut_ids) {
+                        let mut bad = cut_ids;
+                        for &(st, r, h) in s.spans.iter().chain(spans.iter()) {
+                            let e = st as usize + r as usize;
+                            if e > cut_ids {
+                                continue;
+                            }
+                            let in_other = spans.iter().any(|&(s2, r2, h2)| s2 == st && r2 == r && h2 == h);
+                            let in_s = s.spans.iter().any(|&(s2, r2, h2)| s2 == st && r2 == r && h2 == h);
+                            if !in_other || !in_s {
+                                bad = bad.min(st as usize);
+                            }
+                        }
+                        cut_ids = bad;
+                        cut_bytes = if cut_ids > 0 { s.ends[cut_ids - 1] } else { 0 };
+                    }
+                }
                 let reusable = match images {
                     None => true,
-                    Some((spans, ids)) => {
-                        cut_ids <= ids.len() && ids[..cut_ids] == s.ids[..cut_ids] && spans_agree(&s.spans, spans, cut_ids)
-                    }
+                    Some(_) => cut_ids > 0 && cut_ids <= s.ids.len(),
                 };
                 if !reusable {
-                    // The text agrees but an image inside it is another image: the state there is
-                    // not this prompt's to reuse, so it starts from nothing.
+                    // Nothing of this prompt matches the session's state closely enough: cold.
                     (Plan::new(self.new_id()), 0)
                 } else {
                     let in_place = !s.busy && shared + PROMPT_SLACK >= s.prompt_len;
